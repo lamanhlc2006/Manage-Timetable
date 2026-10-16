@@ -771,7 +771,8 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
           schedules={schedules}
           onEventClick={(evt) => {
             setSelectedEvent(evt);
-            setIsDetailModalVisible(true);
+            setModalMode('view');
+            setIsModalVisible(true);
           }}
         />
       ) : (

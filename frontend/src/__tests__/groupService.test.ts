@@ -16,8 +16,6 @@ import {
   updateGroup,
   deleteGroup,
   addGroupMember,
-  changeGroupMemberRole,
-  removeGroupMember,
   getGroupSchedules,
 } from '../services/groupService';
 

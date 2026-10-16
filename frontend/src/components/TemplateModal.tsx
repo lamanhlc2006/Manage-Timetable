@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Modal, Card, Row, Col, Button, DatePicker, message, Space, Typography,
-  Tag, Empty, Popconfirm, Tooltip, Spin, Badge, List,
+  Tag, Empty, Popconfirm, Spin, Badge, List,
 } from 'antd';
 import {
   AppstoreOutlined, CalendarOutlined, DeleteOutlined,
@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { getTemplates, applyTemplate, deleteTemplate, TemplateItem, TemplateEvent } from '../services/templateService';
 import dayjs from 'dayjs';
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
 
 interface TemplateModalProps {
   open: boolean;

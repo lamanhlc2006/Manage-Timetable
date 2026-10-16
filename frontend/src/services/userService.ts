@@ -8,6 +8,9 @@ export interface UserDetail {
   isActive: boolean;
   lastLoginAt?: string;
   scheduleCount?: number;
+  bufferMinutes?: number;
+  emailNotifications?: boolean;
+  notificationEmail?: string;
   createdAt: string;
   updatedAt: string;
 }
