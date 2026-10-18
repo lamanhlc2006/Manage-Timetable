@@ -7,6 +7,24 @@ import {
   syncGoogleCalendar2Way,
 } from '../services/googleCalendarService';
 import { handleControllerError } from '../utils/errorHandler';
+import {
+  createOAuthState,
+  verifyOAuthState,
+  OAUTH_NONCE_COOKIE,
+  OAUTH_STATE_TTL_SECONDS,
+} from '../utils/oauthState';
+
+// Nonce cookie is scoped to the Google routes. SameSite must stay 'lax' (not 'strict')
+// so the browser still sends it on the top-level redirect back from accounts.google.com.
+const nonceCookieOptions = () => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax' as const,
+  path: '/api/auth/google',
+});
+
+const getFrontendUrl = (): string =>
+  process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',')[0] : 'http://localhost:5173';
 
 /**
  * @desc    Get Google OAuth2 Authorization URL
@@ -20,7 +38,9 @@ export const getGoogleAuthUrl = async (req: AuthRequest, res: Response): Promise
       return;
     }
 
-    const url = generateGoogleAuthUrl(req.user._id.toString());
+    const { state, nonce } = createOAuthState(req.user._id.toString());
+    const url = generateGoogleAuthUrl(state);
+    res.cookie(OAUTH_NONCE_COOKIE, nonce, { ...nonceCookieOptions(), maxAge: OAUTH_STATE_TTL_SECONDS * 1000 });
     res.json({ url });
   } catch (error: any) {
     handleControllerError(res, error, 'Get Google Auth URL error');
@@ -30,30 +50,34 @@ export const getGoogleAuthUrl = async (req: AuthRequest, res: Response): Promise
 /**
  * @desc    Handle Google OAuth2 Callback
  * @route   GET /api/auth/google/callback
- * @access  Public / Private
+ * @access  Public (user is identified by the signed `state` + nonce cookie)
  */
 export const googleCallback = async (req: AuthRequest, res: Response): Promise<void> => {
+  const { code, state } = req.query;
+  const nonce = req.cookies?.[OAUTH_NONCE_COOKIE];
+  // One-shot: the nonce is consumed whatever the outcome
+  res.clearCookie(OAUTH_NONCE_COOKIE, nonceCookieOptions());
+
+  if (typeof code !== 'string' || typeof state !== 'string' || !code || !state) {
+    res.status(400).send('Invalid OAuth callback parameters');
+    return;
+  }
+
+  let userId: string;
   try {
-    const { code, state } = req.query;
+    userId = verifyOAuthState(state, nonce);
+  } catch (error: any) {
+    console.warn('Rejected Google OAuth callback: invalid state', error?.message);
+    res.redirect(`${getFrontendUrl()}/settings?google_sync=error`);
+    return;
+  }
 
-    if (!code || !state) {
-      res.status(400).send('Invalid OAuth callback parameters');
-      return;
-    }
-
-    await handleGoogleOAuthCallback(code as string, state as string);
-
-    const frontendUrl = process.env.ALLOWED_ORIGINS
-      ? process.env.ALLOWED_ORIGINS.split(',')[0]
-      : 'http://localhost:5173';
-
-    res.redirect(`${frontendUrl}/settings?google_sync=success`);
+  try {
+    await handleGoogleOAuthCallback(code, userId);
+    res.redirect(`${getFrontendUrl()}/settings?google_sync=success`);
   } catch (error: any) {
     console.error('Google OAuth callback error:', error);
-    const frontendUrl = process.env.ALLOWED_ORIGINS
-      ? process.env.ALLOWED_ORIGINS.split(',')[0]
-      : 'http://localhost:5173';
-    res.redirect(`${frontendUrl}/settings?google_sync=error`);
+    res.redirect(`${getFrontendUrl()}/settings?google_sync=error`);
   }
 };
 

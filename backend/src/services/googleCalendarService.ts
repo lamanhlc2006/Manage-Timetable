@@ -15,7 +15,8 @@ const getOAuth2Client = () => {
   return new google.auth.OAuth2(clientId, clientSecret, redirectUri);
 };
 
-export const getGoogleAuthUrl = (userId: string): string => {
+/** `state` must come from createOAuthState (utils/oauthState) — never a raw userId. */
+export const getGoogleAuthUrl = (state: string): string => {
   const oauth2Client = getOAuth2Client();
   const scopes = [
     'https://www.googleapis.com/auth/calendar',
@@ -26,10 +27,11 @@ export const getGoogleAuthUrl = (userId: string): string => {
     access_type: 'offline',
     prompt: 'consent',
     scope: scopes,
-    state: userId,
+    state,
   });
 };
 
+/** `userId` must already be verified from the OAuth state by the caller. */
 export const handleGoogleOAuthCallback = async (code: string, userId: string) => {
   const oauth2Client = getOAuth2Client();
   const { tokens } = await oauth2Client.getToken(code);
