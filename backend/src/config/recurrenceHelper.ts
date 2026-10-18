@@ -1,19 +1,35 @@
 import { ISchedule } from '../types';
 import { Schedule } from '../models/Schedule';
+import {
+  getDefaultTimezone,
+  getZonedParts,
+  zonedTimeToUtc,
+  toDayIndex,
+  fromDayIndex,
+  dayOfWeekFromIndex,
+  daysInMonth,
+  toZonedDateKey,
+} from '../utils/timezone';
 
 /**
  * Expands recurring schedules into virtual occurrences (instances) within a given date range.
  * Non-recurring schedules are kept as-is if they overlap the query range.
- * Recurring instances are skipped if their start date split (YYYY-MM-DD) matches any exception date.
+ * Recurring instances are skipped if their local date (YYYY-MM-DD) matches any exception date.
+ *
+ * All calendar math (day of week, wall-clock time, month length) is done in `timeZone`
+ * (default APP_TIMEZONE / Asia/Ho_Chi_Minh), never in the server's local timezone.
+ * daysOfWeek therefore means the weekday the user sees in that timezone.
  */
 export const expandRecurringEvents = (
   schedules: ISchedule[],
   rangeStart: Date,
-  rangeEnd: Date
+  rangeEnd: Date,
+  timeZone: string = getDefaultTimezone()
 ): any[] => {
   const result: any[] = [];
   const startLimit = new Date(rangeStart).getTime();
   const endLimit = new Date(rangeEnd).getTime();
+  const startLimitDayIdx = toDayIndex(getZonedParts(new Date(startLimit), timeZone));
 
   for (const event of schedules) {
     const eventObj = event.toObject ? event.toObject() : event;
@@ -34,14 +50,15 @@ export const expandRecurringEvents = (
     const type = recurrence.type;
     const daysOfWeek = recurrence.daysOfWeek || []; // [0-6] 0=Sunday, 1=Monday...
     const endDate = recurrence.endDate ? new Date(recurrence.endDate) : null;
+    const maxCount = recurrence.count || null; // Max total occurrences
 
-    // Parse exceptions to YYYY-MM-DD format for fast lookup
+    // Parse exceptions to local YYYY-MM-DD format for fast lookup
     const exceptionsSet = new Set<string>();
     if (recurrence.exceptions && Array.isArray(recurrence.exceptions)) {
       recurrence.exceptions.forEach((exc: any) => {
         const d = new Date(exc);
         if (!isNaN(d.getTime())) {
-          exceptionsSet.add(d.toISOString().split('T')[0]);
+          exceptionsSet.add(toZonedDateKey(d, timeZone));
         }
       });
     }
@@ -51,151 +68,115 @@ export const expandRecurringEvents = (
     const duration = templateEnd.getTime() - templateStart.getTime();
     const recurrenceEndLimit = endDate ? Math.min(endDate.getTime(), endLimit) : endLimit;
 
+    // Wall-clock of the template in the target timezone
+    const tpl = getZonedParts(templateStart, timeZone);
+    const templateDayIdx = toDayIndex(tpl);
+
+    // Builds the UTC instant of the template's wall-clock time on a given local date
+    const occurrenceOn = (ymd: { year: number; month: number; day: number }): Date =>
+      zonedTimeToUtc(
+        { ...ymd, hour: tpl.hour, minute: tpl.minute, second: tpl.second, millisecond: tpl.millisecond },
+        timeZone
+      );
+
+    const pushInstance = (currentStart: Date) => {
+      const currentEnd = new Date(currentStart.getTime() + duration);
+      if (exceptionsSet.has(toZonedDateKey(currentStart, timeZone))) return;
+      if (currentStart.getTime() < endLimit && currentEnd.getTime() > startLimit) {
+        const instanceId = `${eventObj._id}_${currentStart.getTime()}`;
+        result.push({
+          ...eventObj,
+          _id: instanceId,
+          startTime: currentStart.toISOString(),
+          endTime: currentEnd.toISOString(),
+          isVirtual: true,
+          parentEvent: eventObj._id,
+        });
+      }
+    };
+
     let limit = 0;
     const maxIterations = 2000;
 
-    const getNextOccurrence = (date: Date) => {
-      const next = new Date(date);
-      if (type === 'daily') {
-        next.setDate(next.getDate() + interval);
-      } else if (type === 'weekly') {
-        next.setDate(next.getDate() + 7 * interval);
-      } else if (type === 'monthly') {
-        next.setMonth(next.getMonth() + interval);
-      } else {
-        next.setDate(next.getDate() + 1);
-      }
-      return next;
-    };
-
     if ((type === 'weekly' || type === 'custom') && daysOfWeek.length > 0) {
-      // For weekly with specific days, we loop day-by-day to find matching days
-      const maxCount = recurrence.count || null; // Max total occurrences
+      // For weekly with specific days, we loop day-by-day (local calendar days) to find matching days
       let occurrenceCount = 0;
-      const temp = new Date(templateStart);
-      temp.setHours(0, 0, 0, 0);
+      let dayIdx = templateDayIdx;
 
-      // Fast-forward temp if templateStart is significantly before startLimit
-      if (temp.getTime() < startLimit) {
-        const weeksDiff = Math.floor((startLimit - temp.getTime()) / (interval * 7 * 24 * 3600 * 1000));
+      // Fast-forward if templateStart is significantly before startLimit.
+      // Each skipped window of 7*interval days holds exactly daysOfWeek.length occurrences.
+      if (dayIdx < startLimitDayIdx) {
+        const weeksDiff = Math.floor((startLimitDayIdx - dayIdx) / (interval * 7));
         if (weeksDiff > 1) {
-          // Count occurrences we're skipping over during fast-forward
           if (maxCount) {
-            const ffStart = new Date(temp);
-            const ffEnd = new Date(temp);
-            ffEnd.setDate(ffEnd.getDate() + (weeksDiff - 1) * 7 * interval);
-            // Estimate skipped occurrences: daysOfWeek.length per interval-week
-            const weeksSkipped = weeksDiff - 1;
-            occurrenceCount = weeksSkipped * daysOfWeek.length;
+            occurrenceCount = (weeksDiff - 1) * daysOfWeek.length;
           }
-          temp.setDate(temp.getDate() + (weeksDiff - 1) * 7 * interval);
+          dayIdx += (weeksDiff - 1) * 7 * interval;
         }
       }
 
-      // Find the start of the week of the templateStart (shifting to Sunday)
-      const startOfTemplateWeek = new Date(templateStart);
-      startOfTemplateWeek.setHours(0, 0, 0, 0);
-      const dayOfWeekVal = startOfTemplateWeek.getUTCDay();
-      startOfTemplateWeek.setDate(startOfTemplateWeek.getDate() - dayOfWeekVal);
+      // Start of the template's week (Sunday)
+      const templateWeekStartIdx = templateDayIdx - dayOfWeekFromIndex(templateDayIdx);
 
-      while (temp.getTime() <= recurrenceEndLimit && limit < maxIterations) {
+      while (limit < maxIterations) {
         if (maxCount && occurrenceCount >= maxCount) break;
+        const ymd = fromDayIndex(dayIdx);
+        const dayStart = zonedTimeToUtc({ ...ymd, hour: 0, minute: 0, second: 0, millisecond: 0 }, timeZone);
+        if (dayStart.getTime() > recurrenceEndLimit) break;
         limit++;
 
-        // Calculate start of the current week (Sunday)
-        const tempWeek = new Date(temp);
-        const tempDayOfWeekVal = tempWeek.getUTCDay();
-        tempWeek.setDate(tempWeek.getDate() - tempDayOfWeekVal);
-
-        const diffMs = tempWeek.getTime() - startOfTemplateWeek.getTime();
-        const diffWeeks = Math.round(diffMs / (7 * 24 * 60 * 60 * 1000));
+        const dayOfWeek = dayOfWeekFromIndex(dayIdx);
+        const diffWeeks = (dayIdx - dayOfWeek - templateWeekStartIdx) / 7;
 
         // Only allow days that are in the matching week interval and matching day of week
-        // Use getUTCDay() to match exception dates which use toISOString() (UTC)
-        if (diffWeeks % interval === 0 && daysOfWeek.includes(temp.getUTCDay())) {
+        if (diffWeeks % interval === 0 && daysOfWeek.includes(dayOfWeek)) {
           occurrenceCount++;
-          if (maxCount && occurrenceCount > maxCount) break;
-
-          const currentStart = new Date(temp);
-          currentStart.setHours(
-            templateStart.getHours(),
-            templateStart.getMinutes(),
-            templateStart.getSeconds(),
-            templateStart.getMilliseconds()
-          );
-          const currentEnd = new Date(currentStart.getTime() + duration);
-
-          const dateStr = currentStart.toISOString().split('T')[0];
-          if (!exceptionsSet.has(dateStr)) {
-            if (currentStart.getTime() < endLimit && currentEnd.getTime() > startLimit) {
-              const instanceId = `${eventObj._id}_${currentStart.getTime()}`;
-              result.push({
-                ...eventObj,
-                _id: instanceId,
-                startTime: currentStart.toISOString(),
-                endTime: currentEnd.toISOString(),
-                isVirtual: true,
-                parentEvent: eventObj._id,
-              });
-            }
-          }
+          pushInstance(occurrenceOn(ymd));
         }
-        temp.setDate(temp.getDate() + 1);
+        dayIdx++;
+      }
+    } else if (type === 'monthly') {
+      // Monthly: n-th occurrence = template month + n*interval, same day of month.
+      // Days that don't exist in a month (29-31) are clamped to the month's last day.
+      const templateMonthIdx = tpl.year * 12 + (tpl.month - 1);
+      let n = 0;
+
+      if (templateStart.getTime() < startLimit) {
+        const startParts = getZonedParts(new Date(startLimit), timeZone);
+        const monthsDiff = startParts.year * 12 + (startParts.month - 1) - templateMonthIdx;
+        const jumpIntervals = Math.floor(monthsDiff / interval);
+        if (jumpIntervals > 1) n = jumpIntervals - 1;
+      }
+
+      while (limit < maxIterations) {
+        if (maxCount && n >= maxCount) break;
+        const monthIdx = templateMonthIdx + n * interval;
+        const year = Math.floor(monthIdx / 12);
+        const month = (monthIdx % 12) + 1;
+        const day = Math.min(tpl.day, daysInMonth(year, month));
+        const currentStart = occurrenceOn({ year, month, day });
+        if (currentStart.getTime() > recurrenceEndLimit) break;
+        limit++;
+        n++;
+        pushInstance(currentStart);
       }
     } else {
-      // Daily, Monthly, or Weekly without daysOfWeek
-      const maxCount = recurrence.count || null; // Max total occurrences
-      let occurrenceCount = 0;
-      let temp = new Date(templateStart);
+      // Daily, Weekly without daysOfWeek, or Custom without daysOfWeek (every day)
+      const stepDays = type === 'daily' ? interval : type === 'weekly' ? 7 * interval : 1;
+      let n = 0;
 
-      // Fast-forward temp if templateStart is significantly before startLimit
-      if (templateStart.getTime() < startLimit) {
-        if (type === 'daily') {
-          const daysDiff = Math.floor((startLimit - templateStart.getTime()) / (interval * 24 * 3600 * 1000));
-          if (daysDiff > 1) {
-            if (maxCount) occurrenceCount = daysDiff - 1;
-            temp.setDate(temp.getDate() + (daysDiff - 1) * interval);
-          }
-        } else if (type === 'weekly') {
-          const weeksDiff = Math.floor((startLimit - templateStart.getTime()) / (interval * 7 * 24 * 3600 * 1000));
-          if (weeksDiff > 1) {
-            if (maxCount) occurrenceCount = weeksDiff - 1;
-            temp.setDate(temp.getDate() + (weeksDiff - 1) * 7 * interval);
-          }
-        } else if (type === 'monthly') {
-          const startLimitDate = new Date(startLimit);
-          const monthsDiff = (startLimitDate.getFullYear() - templateStart.getFullYear()) * 12 + (startLimitDate.getMonth() - templateStart.getMonth());
-          const jumpIntervals = Math.floor(monthsDiff / interval);
-          if (jumpIntervals > 1) {
-            if (maxCount) occurrenceCount = jumpIntervals - 1;
-            temp.setMonth(temp.getMonth() + (jumpIntervals - 1) * interval);
-          }
-        }
+      if (templateDayIdx < startLimitDayIdx) {
+        const stepsDiff = Math.floor((startLimitDayIdx - templateDayIdx) / stepDays);
+        if (stepsDiff > 1) n = stepsDiff - 1;
       }
 
-      while (temp.getTime() <= recurrenceEndLimit && limit < maxIterations) {
-        if (maxCount && occurrenceCount >= maxCount) break;
+      while (limit < maxIterations) {
+        if (maxCount && n >= maxCount) break;
+        const currentStart = occurrenceOn(fromDayIndex(templateDayIdx + n * stepDays));
+        if (currentStart.getTime() > recurrenceEndLimit) break;
         limit++;
-        occurrenceCount++;
-
-        const currentStart = new Date(temp);
-        const currentEnd = new Date(currentStart.getTime() + duration);
-
-        const dateStr = currentStart.toISOString().split('T')[0];
-        if (!exceptionsSet.has(dateStr)) {
-          if (currentStart.getTime() < endLimit && currentEnd.getTime() > startLimit) {
-            const instanceId = `${eventObj._id}_${currentStart.getTime()}`;
-            result.push({
-              ...eventObj,
-              _id: instanceId,
-              startTime: currentStart.toISOString(),
-              endTime: currentEnd.toISOString(),
-              isVirtual: true,
-              parentEvent: eventObj._id,
-            });
-          }
-        }
-        temp = getNextOccurrence(temp);
+        n++;
+        pushInstance(currentStart);
       }
     }
   }
