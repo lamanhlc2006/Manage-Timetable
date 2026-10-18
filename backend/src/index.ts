@@ -12,6 +12,8 @@ import { seedTemplates } from './seeds/templateSeeds';
 
 // Connect to Database
 connectDB().then(async () => {
+  // Start Reminder Background Cron Job once the DB (and ReminderLog unique index) is ready
+  startReminderCron();
   await seedTemplates();
 });
 
@@ -23,9 +25,6 @@ const server = http.createServer(app);
 
 // Initialize Socket.IO
 initSocket(server);
-
-// Start Reminder Background Cron Job
-startReminderCron();
 
 // Port configuration
 const PORT = process.env.PORT || 5000;
