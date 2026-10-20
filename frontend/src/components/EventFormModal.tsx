@@ -26,6 +26,13 @@ const colorOptions = [
   { label: 'Đen', value: '#262626' },
 ];
 
+/** Pre-filled time range for a new event (clicked day / dragged slot on the calendar) */
+export interface CreateInitialRange {
+  start: dayjs.Dayjs;
+  end: dayjs.Dayjs;
+  isAllDay: boolean;
+}
+
 interface EventFormModalProps {
   visible: boolean;
   mode: 'create' | 'edit';
@@ -37,6 +44,7 @@ interface EventFormModalProps {
   recurrenceEditMode?: 'all' | 'current' | 'future';
   instanceDate?: string;
   onManageCategories?: () => void;
+  initialRange?: CreateInitialRange | null;
 }
 
 export const EventFormModal: React.FC<EventFormModalProps> = ({
@@ -50,6 +58,7 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
   recurrenceEditMode: _recurrenceEditMode = 'all',
   instanceDate: _instanceDate,
   onManageCategories,
+  initialRange,
 }) => {
   const { t } = useTranslation();
   const [form] = Form.useForm();
@@ -148,7 +157,9 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
             title: '',
             description: '',
             color: '#1890ff',
-            range: [dayjs().hour(9).minute(0).second(0), dayjs().hour(10).minute(0).second(0)],
+            range: initialRange
+              ? [initialRange.start, initialRange.end]
+              : [dayjs().hour(9).minute(0).second(0), dayjs().hour(10).minute(0).second(0)],
             category: categoriesList[0]?.name || DEFAULT_CATEGORY,
             tags: [],
             priority: 'medium',
@@ -158,13 +169,13 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
             recurrenceEndDate: null,
             recurrenceCount: 10,
             recurrenceEndType: 'never',
-            isAllDay: false,
+            isAllDay: initialRange?.isAllDay || false,
             reminderMinutes: 15,
           });
         }
       }
     }
-  }, [visible, mode, event, form, categoriesList]);
+  }, [visible, mode, event, form, categoriesList, initialRange]);
 
   // Conflict detection state
   const [conflictInfo, setConflictInfo] = useState<{
@@ -182,6 +193,10 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
   const handleFormSubmit = async () => {
     try {
       const values = await form.validateFields();
+      if (values.isAllDay && values.range) {
+        // Date-only picker keeps whatever time was there; an all-day event spans whole days
+        values.range = [values.range[0].startOf('day'), values.range[1].endOf('day')];
+      }
       const [startDayjs, endDayjs] = values.range;
 
       if (startDayjs.isAfter(endDayjs) || startDayjs.isSame(endDayjs)) {

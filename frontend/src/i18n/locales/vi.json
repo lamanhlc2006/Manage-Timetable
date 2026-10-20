@@ -209,6 +209,7 @@
     "andMore": "và {{count}} sự kiện khác",
     "conflictBlockedMsg": "Không thể tạo sự kiện vì bị trùng lịch với:",
     "startTimeBeforeEndTime": "Thời gian bắt đầu phải trước thời gian kết thúc!",
+    "noPermissionToMove": "Bạn không có quyền di chuyển sự kiện này.",
     "createSuccess": "Tạo lịch trình thành công!",
     "createSuccessForce": "Tạo lịch trình thành công (Bỏ qua trùng lặp)!",
     "updateSuccess": "Cập nhật lịch trình thành công!",

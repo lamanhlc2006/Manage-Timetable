@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Modal, Form, Button, message, notification, Space, Tag, Tooltip, Spin } from 'antd';
+import { Modal, Button, message, notification, Space, Tag, Tooltip, Spin } from 'antd';
 import dayjs from 'dayjs';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { ScheduleEvent, CreateScheduleInput, patchScheduleTime } from '../services/scheduleService';
@@ -36,7 +36,8 @@ import listPlugin from '@fullcalendar/list';
 import { CalendarFilterPopover } from './CalendarFilterPopover';
 import { CategoryManagementModal } from './CategoryManagementModal';
 import { EventDetailModal } from './EventDetailModal';
-import { EventFormModal } from './EventFormModal';
+import { EventFormModal, CreateInitialRange } from './EventFormModal';
+import { canModifyEvent } from '../utils/permissions';
 import { QuickAddModal } from './QuickAddModal';
 import { RecurrenceChoiceModal } from './RecurrenceChoiceModal';
 import { ShortcutsHelpModal } from './ShortcutsHelpModal';
@@ -76,12 +77,13 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
   const { t } = useTranslation();
   const calendarRef = useRef<FullCalendar>(null);
   const searchInputRef = useRef<any>(null);
-  const [form] = Form.useForm();
 
   // Modal visibility states
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [modalMode, setModalMode] = useState<'view' | 'create' | 'edit'>('view');
   const [selectedEvent, setSelectedEvent] = useState<ScheduleEvent | null>(null);
+  // Time range pre-filled into the create form (from a clicked day / dragged slot)
+  const [createInitialRange, setCreateInitialRange] = useState<CreateInitialRange | null>(null);
   const [isPomodoroOpen, setIsPomodoroOpen] = useState(false);
   const [pomodoroInitialEvent, setPomodoroInitialEvent] = useState<{ id?: string; title: string; category?: string } | undefined>(undefined);
   const [isQuickAddModalVisible, setIsQuickAddModalVisible] = useState(false);
@@ -333,47 +335,22 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
   };
 
   const handleOpenCreateModal = (date?: dayjs.Dayjs) => {
+    const day = date || dayjs();
+    setCreateInitialRange({
+      start: day.hour(9).minute(0).second(0).millisecond(0),
+      end: day.hour(10).minute(0).second(0).millisecond(0),
+      isAllDay: false,
+    });
     setModalMode('create');
     setSelectedEvent(null);
     setIsModalVisible(true);
-
-    const initialStart = date ? date.clone().hour(9).minute(0).second(0) : dayjs().hour(9).minute(0).second(0);
-    const initialEnd = date ? date.clone().hour(10).minute(0).second(0) : dayjs().hour(10).minute(0).second(0);
-
-    setTimeout(() => {
-      form.setFieldsValue({
-        title: '', description: '', color: '#1890ff',
-        range: [initialStart, initialEnd],
-        category: categoriesList[0]?.name || DEFAULT_CATEGORY,
-        tags: [], priority: 'medium',
-        recurrenceType: 'none', recurrenceInterval: 1,
-        recurrenceDaysOfWeek: [], recurrenceEndDate: null,
-        reminderMinutes: 15,
-      });
-    }, 0);
   };
 
   const handleSwitchToEdit = (mode: 'all' | 'current' | 'future') => {
     if (!selectedEvent) return;
+    // EventFormModal fills its own fields from `event` in edit mode
     setModalMode('edit');
     setRecurrenceEditMode(mode);
-
-    setTimeout(() => {
-      form.setFieldsValue({
-        title: selectedEvent.title,
-        description: selectedEvent.description || '',
-        color: selectedEvent.color,
-        range: [dayjs(selectedEvent.startTime), dayjs(selectedEvent.endTime)],
-        category: selectedEvent.category || DEFAULT_CATEGORY,
-        tags: selectedEvent.tags || [],
-        priority: selectedEvent.priority || 'medium',
-        recurrenceType: selectedEvent.recurrence?.type || 'none',
-        recurrenceInterval: selectedEvent.recurrence?.interval || 1,
-        recurrenceDaysOfWeek: selectedEvent.recurrence?.daysOfWeek || [],
-        recurrenceEndDate: selectedEvent.recurrence?.endDate ? dayjs(selectedEvent.recurrence.endDate) : null,
-        reminderMinutes: selectedEvent.reminderMinutes !== undefined ? selectedEvent.reminderMinutes : null,
-      });
-    }, 0);
   };
 
   // Form submit for Create/Edit
@@ -563,26 +540,27 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
   };
 
   const handleDateSelect = (selectInfo: any) => {
-    let start = dayjs(selectInfo.start);
-    let end = dayjs(selectInfo.end);
-    if (selectInfo.allDay) {
-      start = start.hour(9).minute(0).second(0);
-      end = start.clone().hour(10).minute(0).second(0);
+    const start = dayjs(selectInfo.start);
+    const end = dayjs(selectInfo.end); // exclusive
+    let range: CreateInitialRange;
+    if (!selectInfo.allDay) {
+      // Dragged slot in week/day view → exactly that time range
+      range = { start, end, isAllDay: false };
+    } else if (end.diff(start, 'day') <= 1) {
+      // Single day in month view → default 9:00–10:00 on that day
+      range = {
+        start: start.hour(9).minute(0).second(0),
+        end: start.hour(10).minute(0).second(0),
+        isAllDay: false,
+      };
+    } else {
+      // Several days → all-day event over that span (FC end date is exclusive)
+      range = { start: start.startOf('day'), end: end.subtract(1, 'day').endOf('day'), isAllDay: true };
     }
+    setCreateInitialRange(range);
     setModalMode('create');
     setSelectedEvent(null);
     setIsModalVisible(true);
-    setTimeout(() => {
-      form.setFieldsValue({
-        title: '', description: '', color: '#1890ff',
-        range: [start, end],
-        category: categoriesList[0]?.name || DEFAULT_CATEGORY,
-        tags: [], priority: 'medium',
-        recurrenceType: 'none', recurrenceInterval: 1,
-        recurrenceDaysOfWeek: [], recurrenceEndDate: null,
-        reminderMinutes: 15,
-      });
-    }, 0);
     selectInfo.view.calendar.unselect();
   };
 
@@ -599,8 +577,12 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
   };
 
   const handleEventChange = async (changeInfo: any) => {
-    if (!isAdmin) { changeInfo.revert(); return; }
     const { event, revert, oldEvent } = changeInfo;
+    if (!canModifyEvent(event.extendedProps?.createdBy, isAdmin)) {
+      revert();
+      message.warning(t('calendar.noPermissionToMove', 'Bạn không có quyền di chuyển sự kiện này.'));
+      return;
+    }
     const eventId = event.id;
     const startIso = event.start ? event.start.toISOString() : event.startStr;
     let endIso = event.end ? event.end.toISOString() : event.endStr;
@@ -857,6 +839,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
           onSubmit={handleFormSubmit}
           recurrenceEditMode={recurrenceEditMode}
           instanceDate={selectedEvent?.startTime}
+          initialRange={createInitialRange}
         />
       )}
 

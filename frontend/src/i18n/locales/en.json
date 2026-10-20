@@ -209,6 +209,7 @@
     "andMore": "and {{count}} more events",
     "conflictBlockedMsg": "Cannot create event due to conflict with:",
     "startTimeBeforeEndTime": "Start time must be strictly before end time!",
+    "noPermissionToMove": "You don't have permission to move this event.",
     "createSuccess": "Schedule created successfully!",
     "createSuccessForce": "Schedule created successfully (Force save)!",
     "updateSuccess": "Schedule updated successfully!",

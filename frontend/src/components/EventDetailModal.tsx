@@ -5,6 +5,7 @@ import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
 import { ScheduleEvent } from '../services/scheduleService';
 import { DEFAULT_CATEGORY } from '../constants';
+import { canModifyEvent as canModify } from '../utils/permissions';
 
 interface EventDetailModalProps {
   visible: boolean;
@@ -33,16 +34,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
 
   if (!event) return null;
 
-  const currentUserId = (() => {
-    try {
-      const u = JSON.parse(localStorage.getItem('user') || '{}');
-      return u._id;
-    } catch {
-      return null;
-    }
-  })();
-  const eventCreatorId = (event.createdBy as any)?._id || event.createdBy;
-  const canModifyEvent = isAdmin || (currentUserId && eventCreatorId && currentUserId.toString() === eventCreatorId.toString());
+  const canModifyEvent = canModify(event.createdBy, isAdmin);
 
   return (
     <Modal
