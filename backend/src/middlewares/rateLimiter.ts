@@ -27,3 +27,19 @@ export const scheduleLimiter = rateLimit({
     message: 'Quá nhiều yêu cầu đến hệ thống lịch trình. Vui lòng thử lại sau 1 phút.',
   },
 });
+
+/**
+ * Rate limiter for unlocking password-protected share links
+ * (POST /api/share/:token/access) — slows down password brute-force.
+ * Max 10 attempts per 15 minutes per IP
+ */
+export const shareAccessLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    message: 'Nhập sai mật khẩu quá nhiều lần. Vui lòng thử lại sau 15 phút.',
+    code: 'TOO_MANY_ATTEMPTS',
+  },
+});

@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
-import { ShareLink } from '../models/ShareLink';
+import { ShareLink, IShareLink } from '../models/ShareLink';
 import { Schedule } from '../models/Schedule';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import { handleControllerError } from '../utils/errorHandler';
@@ -112,79 +112,115 @@ export const deleteShareLink = async (req: AuthRequest, res: Response): Promise<
   }
 };
 
+
+/**
+ * Finds an active, non-expired link or answers 404/410 itself.
+ * Returns null when a response has already been sent.
+ */
+const findAccessibleLink = async (token: string, res: Response): Promise<IShareLink | null> => {
+  const link = await ShareLink.findOne({ token, isActive: true });
+
+  if (!link) {
+    res.status(404).json({ message: 'Link chia sẻ không tồn tại hoặc đã hết hạn', code: 'SHARE_NOT_FOUND' });
+    return null;
+  }
+
+  if (link.expiresAt && new Date() > link.expiresAt) {
+    res.status(410).json({ message: 'Link chia sẻ đã hết hạn', code: 'SHARE_EXPIRED' });
+    return null;
+  }
+
+  return link;
+};
+
+const sendSharedCalendar = async (link: IShareLink, res: Response): Promise<void> => {
+  // Atomic increment so concurrent viewers don't lose counts
+  await ShareLink.updateOne({ _id: link._id }, { $inc: { accessCount: 1 } });
+
+  // Fetch schedules — expand 3 months around now
+  const now = new Date();
+  const rangeStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const rangeEnd = new Date(now.getFullYear(), now.getMonth() + 2, 0);
+
+  const schedules = await Schedule.find({ createdBy: link.createdBy })
+    .select('title description startTime endTime color category tags priority status recurrence isAllDay')
+    .lean();
+
+  const expanded = expandRecurringEvents(schedules as any, rangeStart, rangeEnd);
+
+  // Strip sensitive info, return read-only data
+  const events = expanded.map((s: any) => ({
+    _id: s._id,
+    title: s.title,
+    description: s.description || '',
+    startTime: s.startTime,
+    endTime: s.endTime,
+    color: s.color || '#1890ff',
+    category: s.category || '',
+    tags: s.tags || [],
+    priority: s.priority || 'medium',
+    status: s.status || 'pending',
+    isAllDay: s.isAllDay || false,
+  }));
+
+  res.json({
+    events,
+    owner: undefined, // Don't expose owner info
+    permission: link.permission,
+    label: link.label,
+  });
+};
+
 /**
  * @desc    Access a shared calendar (public, no auth)
  * @route   GET /api/share/:token
  * @access  Public
+ *
+ * Password-protected links answer 403 PASSWORD_REQUIRED (never 401: the FE
+ * treats 401 as an expired session). The password goes through
+ * POST /api/share/:token/access so it never lands in a URL.
  */
 export const getSharedCalendar = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { token } = req.params;
-    const { password } = req.query;
+    const link = await findAccessibleLink(req.params.token, res);
+    if (!link) return;
 
-    const link = await ShareLink.findOne({ token, isActive: true });
-
-    if (!link) {
-      res.status(404).json({ message: 'Link chia sẻ không tồn tại hoặc đã hết hạn' });
-      return;
-    }
-
-    // Check expiry
-    if (link.expiresAt && new Date() > link.expiresAt) {
-      res.status(410).json({ message: 'Link chia sẻ đã hết hạn' });
-      return;
-    }
-
-    // Check password
     if (link.password) {
-      if (!password) {
-        res.status(401).json({ message: 'Link này yêu cầu mật khẩu', requiresPassword: true });
-        return;
-      }
-      const isMatch = await bcrypt.compare(String(password), link.password);
-      if (!isMatch) {
-        res.status(401).json({ message: 'Mật khẩu không đúng', requiresPassword: true });
-        return;
-      }
+      res.status(403).json({ message: 'Link này yêu cầu mật khẩu', code: 'PASSWORD_REQUIRED' });
+      return;
     }
 
-    // Increment access count
-    link.accessCount += 1;
-    await link.save();
-
-    // Fetch schedules — expand 3 months around now
-    const now = new Date();
-    const rangeStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const rangeEnd = new Date(now.getFullYear(), now.getMonth() + 2, 0);
-
-    const schedules = await Schedule.find({ createdBy: link.createdBy })
-      .select('title description startTime endTime color category tags priority status recurrence isAllDay')
-      .lean();
-
-    const expanded = expandRecurringEvents(schedules as any, rangeStart, rangeEnd);
-
-    // Strip sensitive info, return read-only data
-    const events = expanded.map((s: any) => ({
-      _id: s._id,
-      title: s.title,
-      description: s.description || '',
-      startTime: s.startTime,
-      endTime: s.endTime,
-      color: s.color || '#1890ff',
-      category: s.category || '',
-      tags: s.tags || [],
-      priority: s.priority || 'medium',
-      status: s.status || 'pending',
-      isAllDay: s.isAllDay || false,
-    }));
-
-    res.json({
-      events,
-      owner: undefined, // Don't expose owner info
-      permission: link.permission,
-      label: link.label,
-    });
+    await sendSharedCalendar(link, res);
   } catch (error: any) {
     handleControllerError(res, error, 'Get shared calendar error');
+  }
+};
+
+/**
+ * @desc    Unlock a password-protected shared calendar
+ * @route   POST /api/share/:token/access  { password }
+ * @access  Public (rate-limited)
+ */
+export const accessSharedCalendar = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const link = await findAccessibleLink(req.params.token, res);
+    if (!link) return;
+
+    if (link.password) {
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
+      if (!password) {
+        res.status(403).json({ message: 'Link này yêu cầu mật khẩu', code: 'PASSWORD_REQUIRED' });
+        return;
+      }
+      const isMatch = await bcrypt.compare(password, link.password);
+      if (!isMatch) {
+        res.status(403).json({ message: 'Mật khẩu không đúng', code: 'PASSWORD_INVALID' });
+        return;
+      }
+    }
+
+    await sendSharedCalendar(link, res);
+  } catch (error: any) {
+    handleControllerError(res, error, 'Access shared calendar error');
   }
 };

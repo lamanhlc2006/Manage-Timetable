@@ -1,4 +1,23 @@
+import axios from 'axios';
 import api from './api';
+
+/**
+ * Public shared-calendar endpoints use their own instance with no auth
+ * interceptors: a 401/403 here is about the link, never the viewer's session,
+ * so it must not trigger token refresh or a redirect to /login (SHR-01).
+ */
+const publicApi = axios.create({
+  baseURL: '/api',
+  withCredentials: false,
+});
+
+/** Error codes returned by GET /share/:token and POST /share/:token/access */
+export type ShareErrorCode =
+  | 'PASSWORD_REQUIRED'
+  | 'PASSWORD_INVALID'
+  | 'SHARE_NOT_FOUND'
+  | 'SHARE_EXPIRED'
+  | 'TOO_MANY_ATTEMPTS';
 
 export interface ShareLinkItem {
   _id: string;
@@ -52,8 +71,16 @@ export const deleteShareLink = async (id: string): Promise<void> => {
   await api.delete(`/share/${id}`);
 };
 
-export const getSharedCalendar = async (token: string, password?: string): Promise<SharedCalendarData> => {
-  const params = password ? { password } : {};
-  const response = await api.get<SharedCalendarData>(`/share/${token}`, { params });
+export const getSharedCalendar = async (token: string): Promise<SharedCalendarData> => {
+  const response = await publicApi.get<SharedCalendarData>(`/share/${encodeURIComponent(token)}`);
+  return response.data;
+};
+
+/** Unlocks a password-protected link. Password goes in the body, never the URL. */
+export const accessSharedCalendar = async (token: string, password: string): Promise<SharedCalendarData> => {
+  const response = await publicApi.post<SharedCalendarData>(
+    `/share/${encodeURIComponent(token)}/access`,
+    { password }
+  );
   return response.data;
 };

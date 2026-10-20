@@ -4,13 +4,16 @@ import {
   getMyShareLinks,
   deleteShareLink,
   getSharedCalendar,
+  accessSharedCalendar,
 } from '../controllers/shareController';
 import { protect } from '../middlewares/authMiddleware';
+import { shareAccessLimiter } from '../middlewares/rateLimiter';
 
 const router = Router();
 
 // Public: access shared calendar
 router.get('/:token', getSharedCalendar);
+router.post('/:token/access', shareAccessLimiter, accessSharedCalendar);
 
 // Private: manage share links
 router.post('/create', protect, createShareLink);

@@ -6,7 +6,7 @@ import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import listPlugin from '@fullcalendar/list';
-import { getSharedCalendar, SharedEvent } from '../services/shareService';
+import { getSharedCalendar, accessSharedCalendar, SharedEvent, ShareErrorCode } from '../services/shareService';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -26,15 +26,20 @@ const SharedCalendarView: React.FC = () => {
     setError('');
     setPasswordError('');
     try {
-      const data = await getSharedCalendar(token, pwd);
+      const data = pwd !== undefined
+        ? await accessSharedCalendar(token, pwd)
+        : await getSharedCalendar(token);
       setEvents(data.events);
       setLabel(data.label || '');
       setNeedsPassword(false);
     } catch (err: any) {
       const res = err.response;
-      if (res?.status === 401 && res?.data?.requiresPassword) {
+      const code: ShareErrorCode | undefined = res?.data?.code;
+      if (code === 'PASSWORD_REQUIRED' || code === 'PASSWORD_INVALID') {
         setNeedsPassword(true);
-        if (pwd) setPasswordError(res.data.message || 'Mật khẩu không đúng');
+        if (pwd !== undefined) setPasswordError(res.data.message || 'Mật khẩu không đúng');
+      } else if (res?.status === 429 && pwd !== undefined) {
+        setPasswordError(res.data?.message || 'Thử quá nhiều lần. Vui lòng thử lại sau.');
       } else if (res?.status === 410) {
         setError('Link chia sẻ đã hết hạn');
       } else if (res?.status === 404) {
