@@ -96,8 +96,11 @@ export const updateCategory = async (req: AuthRequest, res: Response): Promise<v
       return;
     }
 
-    // Only creator or admin can update non-system category
-    if (!category.isSystem && category.createdBy?.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
+    // System categories are shared by everyone → admin only (CAT-01).
+    // Personal categories → their creator or an admin.
+    const isAdminUser = req.user.role === 'admin';
+    const isCreator = category.createdBy?.toString() === req.user._id.toString();
+    if (category.isSystem ? !isAdminUser : !isCreator && !isAdminUser) {
       res.status(403).json({ message: 'Không có quyền chỉnh sửa danh mục này' });
       return;
     }

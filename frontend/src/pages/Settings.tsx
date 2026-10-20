@@ -25,7 +25,7 @@ import {
 } from '@ant-design/icons';
 import { Switch } from 'antd';
 import { useTranslation } from 'react-i18next';
-import { updateProfile, changePassword, generateFeedToken, revokeFeedToken } from '../services/userService';
+import { updateProfile, changePassword, generateFeedToken, revokeFeedToken, fetchMyProfile } from '../services/userService';
 import { fetchCategories, createCategory, updateCategory, deleteCategory, CategoryItem } from '../services/categoryService';
 import { fetchTags, createTagApi, updateTag, deleteTag, TagItem } from '../services/tagService';
 import {
@@ -46,6 +46,8 @@ export const Settings: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
 
   const [profileLoading, setProfileLoading] = useState(false);
+  // True once the real profile came from the server; until then unchanged fields aren't sent
+  const [profileLoaded, setProfileLoaded] = useState(false);
   const [emailNotifEnabled, setEmailNotifEnabled] = useState(false);
   const [notifEmail, setNotifEmail] = useState('');
   const [notifSaving, setNotifSaving] = useState(false);
@@ -155,23 +157,45 @@ export const Settings: React.FC = () => {
     }
   };
 
+  // SET-01: the login response doesn't include the settings fields, so localStorage alone
+  // showed 0/false/empty and saving overwrote the real values. Show the cached user
+  // immediately, then load the real profile from the server.
   useEffect(() => {
-    const userString = localStorage.getItem('user');
-    if (userString) {
-      try {
-        const user = JSON.parse(userString);
-        profileForm.setFieldsValue({
-          username: user.username,
-          email: user.email,
-          bufferMinutes: user.bufferMinutes || 0,
-        });
-        setEmailNotifEnabled(user.emailNotifications || false);
-        setNotifEmail(user.notificationEmail || user.email || '');
-        setCalendarFeedToken(user.calendarFeedToken || '');
-      } catch (err) {
-        console.error('Error parsing user details:', err);
-      }
+    const applyProfile = (user: any) => {
+      profileForm.setFieldsValue({
+        username: user.username,
+        email: user.email,
+        bufferMinutes: user.bufferMinutes ?? 0,
+      });
+      setEmailNotifEnabled(!!user.emailNotifications);
+      setNotifEmail(user.notificationEmail || user.email || '');
+      setCalendarFeedToken(user.calendarFeedToken || '');
+    };
+
+    try {
+      const cached = JSON.parse(localStorage.getItem('user') || 'null');
+      if (cached) applyProfile(cached);
+    } catch (err) {
+      console.error('Error parsing user details:', err);
     }
+
+    let cancelled = false;
+    fetchMyProfile()
+      .then((profile) => {
+        if (cancelled) return;
+        applyProfile(profile);
+        setProfileLoaded(true);
+        try {
+          const cached = JSON.parse(localStorage.getItem('user') || '{}');
+          localStorage.setItem('user', JSON.stringify({ ...cached, ...profile, token: cached.token }));
+        } catch {
+          // ignore cache write errors
+        }
+      })
+      .catch((err) => console.error('Error loading profile:', err));
+    return () => {
+      cancelled = true;
+    };
   }, [profileForm]);
 
   const loadCategories = useCallback(async () => {
@@ -271,7 +295,10 @@ export const Settings: React.FC = () => {
       const result = await updateProfile({
         username: values.username,
         email: values.email,
-        bufferMinutes: values.bufferMinutes,
+        // Never send a placeholder value the user didn't set
+        ...(profileLoaded || profileForm.isFieldTouched('bufferMinutes')
+          ? { bufferMinutes: values.bufferMinutes }
+          : {}),
       });
       // Update localStorage with new bufferMinutes
       const userString = localStorage.getItem('user');
@@ -824,9 +851,8 @@ export const Settings: React.FC = () => {
                 try {
                   const userString = localStorage.getItem('user');
                   const user = userString ? JSON.parse(userString) : {};
+                  // Only the notification fields — don't touch the rest of the profile
                   const result = await updateProfile({
-                    username: user.username,
-                    email: user.email,
                     emailNotifications: emailNotifEnabled,
                     notificationEmail: notifEmail,
                   });

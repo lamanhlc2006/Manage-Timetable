@@ -309,8 +309,9 @@ export const updateProfile = async (req: AuthRequest, res: Response): Promise<vo
       return;
     }
 
-    const cleanUsername = username ? username.trim() : '';
-    const cleanEmail = email ? email.toLowerCase().trim() : '';
+    // PATCH semantics: omitted fields keep their current value (SET-01)
+    const cleanUsername = username !== undefined ? String(username).trim() : user.username;
+    const cleanEmail = email !== undefined ? String(email).toLowerCase().trim() : user.email;
 
     if (!cleanUsername || !cleanEmail) {
       res.status(400).json({ message: 'Vui lòng điền đầy đủ username và email.' });

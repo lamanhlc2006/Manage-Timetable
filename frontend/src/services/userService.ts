@@ -141,9 +141,26 @@ export const toggleUserStatus = async (id: string, isActive: boolean): Promise<U
   return response.data;
 };
 
-export interface UpdateProfileInput {
+export interface MyProfile {
+  _id: string;
   username: string;
   email: string;
+  role: 'admin' | 'user';
+  bufferMinutes: number;
+  emailNotifications: boolean;
+  notificationEmail: string;
+  calendarFeedToken: string;
+}
+
+/** Current user's full profile (login response doesn't carry the settings fields). */
+export const fetchMyProfile = async (): Promise<MyProfile> => {
+  const response = await api.get<MyProfile>('/auth/me');
+  return response.data;
+};
+
+export interface UpdateProfileInput {
+  username?: string;
+  email?: string;
   bufferMinutes?: number;
   emailNotifications?: boolean;
   notificationEmail?: string;
@@ -159,16 +176,16 @@ export const updateProfile = async (data: UpdateProfileInput): Promise<UserDetai
     const userString = localStorage.getItem('user');
     if (!userString) throw new Error('Chưa đăng nhập');
     const user = JSON.parse(userString);
-    user.username = data.username;
-    user.email = data.email;
+    if (data.username !== undefined) user.username = data.username;
+    if (data.email !== undefined) user.email = data.email;
     localStorage.setItem('user', JSON.stringify(user));
 
     // Also update in offline users list if matching
     const list = getOfflineUsers();
     const idx = list.findIndex((u) => u._id === user._id);
     if (idx !== -1) {
-      list[idx].username = data.username;
-      list[idx].email = data.email;
+      list[idx].username = user.username;
+      list[idx].email = user.email;
       list[idx].updatedAt = new Date().toISOString();
       saveOfflineUsers(list);
     }
