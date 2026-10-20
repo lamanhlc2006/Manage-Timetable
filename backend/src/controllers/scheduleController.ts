@@ -8,6 +8,13 @@ import { expandRecurringEvents, checkScheduleConflicts, suggestNextAvailableSlot
 import { escapeRegex } from '../utils/stringUtils';
 import { handleControllerError, isValidObjectId } from '../utils/errorHandler';
 import { emitScheduleCreated, emitScheduleUpdated, emitScheduleDeleted } from '../config/socket';
+import {
+  resolveOccurrenceTimes,
+  shiftMasterTimes,
+  countOccurrencesBefore,
+  splitExceptions,
+  plainRecurrence,
+} from '../utils/recurrenceEdit';
 
 /**
  * @desc    Get upcoming schedules in the next 24 hours
@@ -343,16 +350,50 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
       return;
     }
 
-    // Check dates if updating either startTime or endTime
-    const start = startTime ? new Date(startTime) : new Date(schedule.startTime);
-    const end = endTime ? new Date(endTime) : new Date(schedule.endTime);
+    const isRecurringSeries = !!schedule.recurrence && schedule.recurrence.type !== 'none';
+
+    // A virtual id only means something together with an edit scope (REC-07)
+    if (isVirtualInstance && !recurrenceEditMode) {
+      res.status(400).json({ message: 'Cần chọn phạm vi sửa (recurrenceEditMode) cho một buổi của chuỗi lặp' });
+      return;
+    }
+    if (recurrenceEditMode === 'future' && !isRecurringSeries) {
+      res.status(400).json({ message: 'Chỉ sự kiện lặp lại mới sửa được "từ buổi này về sau"' });
+      return;
+    }
+
+    const masterRange = { start: new Date(schedule.startTime), end: new Date(schedule.endTime) };
+    const masterDurationMs = masterRange.end.getTime() - masterRange.start.getTime();
+    const occurrenceStart = isVirtualInstance ? new Date(instanceTimestamp) : masterRange.start;
+
+    // "From this one on" starting at the first occurrence is the same as editing the whole series
+    let editMode = recurrenceEditMode;
+    let occurrencesBefore = 0;
+    if (editMode === 'future' && schedule.recurrence) {
+      occurrencesBefore = countOccurrencesBefore(schedule, occurrenceStart);
+      if (occurrencesBefore === 0) editMode = 'all';
+    }
+    const editsOneOccurrence = isVirtualInstance && (editMode === 'current' || editMode === 'future');
+
+    let start: Date;
+    let end: Date;
+    if (editsOneOccurrence) {
+      ({ start, end } = resolveOccurrenceTimes(occurrenceStart, masterDurationMs, startTime, endTime));
+    } else if (isVirtualInstance) {
+      // Whole series edited from one occurrence: shift the master, keep its first date (REC-03)
+      ({ start, end } = shiftMasterTimes(masterRange, occurrenceStart, startTime, endTime));
+    } else {
+      start = startTime ? new Date(startTime) : masterRange.start;
+      end = endTime ? new Date(endTime) : masterRange.end;
+    }
 
     if (isNaN(start.getTime()) || isNaN(end.getTime())) {
       res.status(400).json({ message: 'Invalid date format' });
       return;
     }
 
-    if (!isAllDay && start >= end) {
+    const effectiveAllDay = isAllDay !== undefined ? isAllDay : schedule.isAllDay;
+    if (!effectiveAllDay && start >= end) {
       res.status(400).json({ message: 'Start time must be strictly before end time' });
       return;
     }
@@ -362,7 +403,10 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
       !req.body.title && !req.body.startTime && !req.body.endTime && !req.body.recurrence;
 
     if (!isStatusOnlyUpdate && req.user) {
-      const effectiveRecurrence = recurrence !== undefined ? recurrence : schedule.recurrence;
+      // A single edited occurrence is a one-off event, not a series
+      const effectiveRecurrence = editMode === 'current' && editsOneOccurrence
+        ? undefined
+        : (recurrence !== undefined ? recurrence : schedule.recurrence);
       const updateUser = await User.findById(req.user._id).select('bufferMinutes');
       const updateBuffer = (updateUser as any)?.bufferMinutes || 0;
       const overlapping = await checkScheduleConflicts(
@@ -393,77 +437,74 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
       }
     }
 
-    if (recurrenceEditMode === 'current' && isVirtualInstance) {
-      const occurrenceDate = new Date(instanceTimestamp);
-      if (!schedule.recurrence) {
-        schedule.recurrence = { type: 'none', interval: 1 };
-      }
+    // Copies of the series always belong to the series owner, even when an admin edits (REC-06)
+    const copiedFields = () => ({
+      title: title !== undefined ? title : schedule.title,
+      description: description !== undefined ? description : schedule.description,
+      startTime: start,
+      endTime: end,
+      color: color !== undefined ? color : schedule.color,
+      category: category !== undefined ? category : schedule.category,
+      tags: tags !== undefined ? tags : schedule.tags,
+      priority: priority !== undefined ? priority : schedule.priority,
+      status: req.body.status !== undefined ? req.body.status : (schedule as any).status || 'pending',
+      isAllDay: effectiveAllDay,
+      reminderMinutes: req.body.reminderMinutes !== undefined ? req.body.reminderMinutes : schedule.reminderMinutes,
+      createdBy: schedule.createdBy,
+    });
+
+    if (editMode === 'current' && editsOneOccurrence && schedule.recurrence) {
       if (!schedule.recurrence.exceptions) {
         schedule.recurrence.exceptions = [];
       }
-      schedule.recurrence.exceptions.push(occurrenceDate);
+      schedule.recurrence.exceptions.push(occurrenceStart);
       await schedule.save();
 
       const newExceptionSchedule = await Schedule.create({
-        title: title !== undefined ? title : schedule.title,
-        description: description !== undefined ? description : schedule.description,
-        startTime: start,
-        endTime: end,
-        color: color !== undefined ? color : schedule.color,
-        category: category !== undefined ? category : schedule.category,
-        tags: tags !== undefined ? tags : schedule.tags,
-        priority: priority !== undefined ? priority : schedule.priority,
-        status: req.body.status !== undefined ? req.body.status : (schedule as any).status || 'pending',
-        reminderMinutes: req.body.reminderMinutes !== undefined ? req.body.reminderMinutes : schedule.reminderMinutes,
-        createdBy: req.user?._id || schedule.createdBy,
+        ...copiedFields(),
         isException: true,
         parentEvent: schedule._id,
       });
 
       const populated = await Schedule.findById(newExceptionSchedule._id).populate('createdBy', 'username email role');
+      emitScheduleUpdated(createdById, populated);
       res.json(populated);
       return;
     }
 
-    if (recurrenceEditMode === 'future') {
-      const occurrenceDate = isVirtualInstance && instanceTimestamp > 0
-        ? new Date(instanceTimestamp)
-        : new Date(start);
+    if (editMode === 'future' && schedule.recurrence) {
+      // REC-05: old series ends right before this occurrence, new series continues the rule
+      const oldRule = plainRecurrence(schedule.recurrence);
+      const { before: oldExceptions, fromOccurrence: newExceptions } = splitExceptions(oldRule.exceptions, occurrenceStart);
 
-      const dayBefore = new Date(occurrenceDate.getTime() - 1000);
-      if (!schedule.recurrence) {
-        schedule.recurrence = { type: 'none', interval: 1 };
+      const newRule: any = recurrence
+        ? { ...recurrence }
+        : { type: oldRule.type, interval: oldRule.interval, daysOfWeek: oldRule.daysOfWeek, endDate: oldRule.endDate };
+      // Keep the total number of occurrences unless the user picked a new count
+      if (oldRule.count && (!recurrence || recurrence.count === oldRule.count)) {
+        newRule.count = Math.max(1, oldRule.count - occurrencesBefore);
       }
-      schedule.recurrence.endDate = dayBefore;
+      newRule.exceptions = newExceptions;
+
+      schedule.recurrence.endDate = new Date(occurrenceStart.getTime() - 1000);
+      if (oldRule.count) schedule.recurrence.count = occurrencesBefore;
+      schedule.recurrence.exceptions = oldExceptions;
       await schedule.save();
 
-      await Schedule.deleteMany({
-        parentEvent: targetId,
-        startTime: { $gte: occurrenceDate },
-      });
-
-      const newRecurrence = recurrence || {
-        type: schedule.recurrence.type,
-        interval: schedule.recurrence.interval || 1,
-        daysOfWeek: schedule.recurrence.daysOfWeek,
-      };
-
       const newSchedule = await Schedule.create({
-        title: title !== undefined ? title : schedule.title,
-        description: description !== undefined ? description : schedule.description,
-        startTime: start,
-        endTime: end,
-        color: color !== undefined ? color : schedule.color,
-        category: category !== undefined ? category : schedule.category,
-        tags: tags !== undefined ? tags : schedule.tags,
-        priority: priority !== undefined ? priority : schedule.priority,
-        status: req.body.status !== undefined ? req.body.status : (schedule as any).status || 'pending',
-        reminderMinutes: req.body.reminderMinutes !== undefined ? req.body.reminderMinutes : schedule.reminderMinutes,
-        recurrence: newRecurrence,
-        createdBy: req.user?._id || schedule.createdBy,
+        ...copiedFields(),
+        recurrence: newRule,
       });
+
+      // Edited single occurrences from here on now belong to the new series
+      await Schedule.updateMany(
+        { parentEvent: targetId, startTime: { $gte: occurrenceStart } },
+        { $set: { parentEvent: newSchedule._id } }
+      );
 
       const populated = await Schedule.findById(newSchedule._id).populate('createdBy', 'username email role');
+      emitScheduleUpdated(createdById, schedule);
+      emitScheduleCreated(createdById, populated);
       res.json(populated);
       return;
     }
@@ -478,10 +519,18 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
     if (tags !== undefined) updateData.tags = tags;
     if (priority !== undefined) updateData.priority = priority;
     if (req.body.status !== undefined) updateData.status = req.body.status;
-    if (recurrence !== undefined) updateData.recurrence = recurrence;
+    if (recurrence !== undefined) {
+      // Replace the rule but keep skipped/edited occurrences (REC-08)
+      updateData.recurrence = {
+        ...recurrence,
+        exceptions: recurrence.exceptions ?? plainRecurrence(schedule.recurrence)?.exceptions ?? [],
+      };
+    }
     if (isAllDay !== undefined) updateData.isAllDay = isAllDay;
-    if (startTime !== undefined) updateData.startTime = start;
-    if (endTime !== undefined) updateData.endTime = end;
+    if (startTime !== undefined || endTime !== undefined) {
+      updateData.startTime = start;
+      updateData.endTime = end;
+    }
     if (reminderMinutes !== undefined) {
       updateData.reminderMinutes = reminderMinutes;
       updateData.reminderSent = false;
@@ -489,11 +538,10 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
       updateData.reminderSent = false;
     }
 
-    const updatedSchedule = await Schedule.findByIdAndUpdate(
-      targetId,
-      { $set: updateData },
-      { new: true, runValidators: true }
-    ).populate('createdBy', 'username email role');
+    // set + save (not findByIdAndUpdate) so the model's validate/all-day hooks run (CAL-24)
+    schedule.set(updateData);
+    await schedule.save();
+    const updatedSchedule = await Schedule.findById(targetId).populate('createdBy', 'username email role');
 
     const targetUserId = (schedule.createdBy as any)._id
       ? (schedule.createdBy as any)._id.toString()
