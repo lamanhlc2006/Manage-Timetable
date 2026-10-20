@@ -5,6 +5,13 @@ const isValidDate = (val: string | Date | undefined | null) => {
   return !isNaN(new Date(val).getTime());
 };
 
+// Group to attach the event to; null detaches it (GRP-01)
+const groupIdSchema = z
+  .string()
+  .regex(/^[a-f\d]{24}$/i, 'ID nhóm không hợp lệ')
+  .nullable()
+  .optional();
+
 const recurrenceSchema = z.object({
   type: z.enum(['none', 'daily', 'weekly', 'monthly', 'custom']).optional(),
   interval: z.number().min(1).optional(),
@@ -33,6 +40,7 @@ export const createScheduleSchema = z
     recurrence: recurrenceSchema.optional(),
     isAllDay: z.boolean().optional(),
     reminderMinutes: z.number().nullable().optional(),
+    group: groupIdSchema,
     force: z.boolean().optional(),
     forceCreate: z.boolean().optional(),
   })
@@ -70,6 +78,7 @@ export const updateScheduleSchema = z
     isAllDay: z.boolean().optional(),
     recurrenceEditMode: z.enum(['all', 'current', 'future']).optional(),
     reminderMinutes: z.number().nullable().optional(),
+    group: groupIdSchema,
     force: z.boolean().optional(),
     forceCreate: z.boolean().optional(),
   })

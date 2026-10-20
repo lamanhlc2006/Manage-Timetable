@@ -35,6 +35,7 @@ export interface ScheduleEvent {
   parentEvent?: string;
   isAllDay?: boolean;
   reminderMinutes?: number | null;
+  group?: string | { _id: string; name?: string } | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -51,6 +52,8 @@ export interface CreateScheduleInput {
   recurrence?: RecurrenceSettings;
   isAllDay?: boolean;
   reminderMinutes?: number | null;
+  /** Group the event belongs to; null = personal */
+  group?: string | null;
 }
 
 const isOffline = (): boolean => {

@@ -61,6 +61,12 @@ interface ScheduleCalendarProps {
     creator?: string;
   }) => void;
   readOnly?: boolean;
+  /** Groups the user can add events to (owner/editor) */
+  groupOptions?: { _id: string; name: string; color: string }[];
+  /** Group preselected for new events (the group calendar being viewed) */
+  defaultGroupId?: string | null;
+  /** Owner/editor viewing a group calendar may edit every event in it (GRP-02) */
+  canEditGroupEvents?: boolean;
 }
 
 export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
@@ -73,6 +79,9 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
   onPatchTime,
   onFilterChange,
   readOnly = false,
+  groupOptions = [],
+  defaultGroupId = null,
+  canEditGroupEvents = false,
 }) => {
   const { t } = useTranslation();
   const calendarRef = useRef<FullCalendar>(null);
@@ -271,6 +280,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
       isException: schedule.isException,
       parentEvent: schedule.parentEvent,
       reminderMinutes: schedule.reminderMinutes,
+      group: schedule.group,
       hasConflict: conflictIds.has(schedule._id),
     },
   }));
@@ -388,6 +398,8 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
       recurrence,
       isAllDay: values.isAllDay || false,
       reminderMinutes: values.reminderMinutes !== undefined ? values.reminderMinutes : null,
+      // Only send when the picker exists, so editing never detaches an event by accident
+      ...(groupOptions.length > 0 ? { group: values.group || null } : {}),
     };
 
     const executeSave = async (force = false) => {
@@ -540,6 +552,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
       isException: extended.isException,
       parentEvent: extended.parentEvent,
       reminderMinutes: extended.reminderMinutes,
+      group: extended.group,
       createdAt: '', updatedAt: '',
     };
     handleOpenViewModal(schedule);
@@ -589,7 +602,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
 
   const handleEventChange = async (changeInfo: any) => {
     const { event, revert } = changeInfo;
-    if (!canModifyEvent(event.extendedProps?.createdBy, isAdmin)) {
+    if (!canModifyEvent(event.extendedProps?.createdBy, isAdmin || canEditGroupEvents)) {
       revert();
       message.warning(t('calendar.noPermissionToMove', 'Bạn không có quyền di chuyển sự kiện này.'));
       return;
@@ -873,7 +886,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
             setIsPomodoroOpen(true);
           }}
           categoriesList={categoriesList}
-          isAdmin={isAdmin}
+          isAdmin={isAdmin || canEditGroupEvents}
         />
       ) : (
         <EventFormModal
@@ -887,6 +900,8 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
           recurrenceEditMode={recurrenceEditMode}
           instanceDate={selectedEvent?.startTime}
           initialRange={createInitialRange}
+          groupOptions={groupOptions}
+          defaultGroupId={defaultGroupId}
         />
       )}
 

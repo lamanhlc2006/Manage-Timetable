@@ -57,7 +57,19 @@ export const removeGroupMember = async (groupId: string, userId: string): Promis
   return response.data;
 };
 
-export const getGroupSchedules = async (groupId: string): Promise<any[]> => {
-  const response = await api.get(`/groups/${groupId}/schedules`);
+export const getGroupSchedules = async (
+  groupId: string,
+  range?: { startTime?: string; endTime?: string }
+): Promise<any[]> => {
+  const response = await api.get(`/groups/${groupId}/schedules`, { params: range });
   return response.data;
+};
+
+const refId = (ref: { _id: string } | string): string => (typeof ref === 'string' ? ref : ref._id);
+
+/** Current user's role in a group, or null when not a member. */
+export const getMyGroupRole = (group: GroupItem, userId: string): 'owner' | 'editor' | 'viewer' | null => {
+  if (refId(group.owner) === userId) return 'owner';
+  const member = group.members?.find((m) => refId(m.user) === userId);
+  return member ? member.role : null;
 };

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { Card, message, Select, Space, Typography, Badge } from 'antd';
 import { TeamOutlined, UserOutlined } from '@ant-design/icons';
 import {
@@ -11,7 +11,7 @@ import {
   CreateScheduleInput,
 } from '../services/scheduleService';
 import { subscribeToScheduleEvents } from '../services/socketService';
-import { getMyGroups, getGroupSchedules, GroupItem } from '../services/groupService';
+import { getMyGroups, getGroupSchedules, getMyGroupRole, GroupItem } from '../services/groupService';
 import { ScheduleCalendar } from '../components/ScheduleCalendar';
 import { useTranslation } from 'react-i18next';
 
@@ -49,75 +49,52 @@ export const Dashboard: React.FC = () => {
     getMyGroups().then(setGroups).catch(console.error);
   }, []);
 
-  // Fetch schedules whenever filters change (personal mode)
-  useEffect(() => {
-    if (viewMode !== 'personal') return;
-    const getSchedulesList = async () => {
-      try {
-        setLoading(true);
-        const data = await searchSchedules(filters);
-        setSchedules(data);
-      } catch (err: any) {
-        console.error(err);
-        message.error('Không thể tải danh sách thời gian biểu.');
-      } finally {
-        setLoading(false);
-      }
-    };
-    getSchedulesList();
-  }, [filters, viewMode]);
+  // Loads whatever calendar is on screen: personal (with filters) or the selected group.
+  // Used by the initial fetch, after every mutation and on socket events (GRP-05).
+  const fetchCurrent = useCallback(async (): Promise<ScheduleEvent[]> => {
+    if (viewMode === 'group' && activeGroupId !== 'personal') {
+      return getGroupSchedules(activeGroupId, { startTime: filters.startTime, endTime: filters.endTime });
+    }
+    return searchSchedules(filters);
+  }, [viewMode, activeGroupId, filters]);
 
-  // Fetch group schedules
+  const reload = useCallback(async () => {
+    setSchedules(await fetchCurrent());
+  }, [fetchCurrent]);
+
   useEffect(() => {
-    if (viewMode !== 'group' || activeGroupId === 'personal') return;
-    const fetchGroupSchedules = async () => {
-      try {
-        setLoading(true);
-        const data = await getGroupSchedules(activeGroupId);
-        setSchedules(data);
-      } catch (err: any) {
+    let cancelled = false;
+    setLoading(true);
+    fetchCurrent()
+      .then((data) => { if (!cancelled) setSchedules(data); })
+      .catch((err) => {
         console.error(err);
-        message.error('Không thể tải lịch nhóm.');
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchGroupSchedules();
-  }, [activeGroupId, viewMode]);
+        if (!cancelled) {
+          message.error(viewMode === 'group' ? 'Không thể tải lịch nhóm.' : 'Không thể tải danh sách thời gian biểu.');
+        }
+      })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [fetchCurrent, viewMode]);
 
   // Subscribe to Socket.IO real-time schedule events
   useEffect(() => {
+    const refresh = () => { reload().catch(console.error); };
     const unsubscribe = subscribeToScheduleEvents({
-      onCreated: async () => {
-        if (viewMode === 'personal') {
-          const data = await searchSchedules(filters);
-          setSchedules(data);
-        }
-      },
-      onUpdated: async () => {
-        if (viewMode === 'personal') {
-          const data = await searchSchedules(filters);
-          setSchedules(data);
-        }
-      },
-      onDeleted: async () => {
-        if (viewMode === 'personal') {
-          const data = await searchSchedules(filters);
-          setSchedules(data);
-        }
-      },
+      onCreated: refresh,
+      onUpdated: refresh,
+      onDeleted: refresh,
     });
 
     return () => {
       unsubscribe();
     };
-  }, [filters, viewMode]);
+  }, [reload]);
 
   const handleCreate = async (inputData: CreateScheduleInput & { force?: boolean }) => {
     try {
       await createSchedule(inputData);
-      const data = await searchSchedules(filters);
-      setSchedules(data);
+      await reload();
     } catch (err: any) {
       console.error(err);
       throw err; // Propagate error to calendar modal to show user error notifications
@@ -127,8 +104,7 @@ export const Dashboard: React.FC = () => {
   const handleUpdate = async (id: string, inputData: Partial<CreateScheduleInput> & { force?: boolean; recurrenceEditMode?: 'all' | 'current' | 'future'; instanceDate?: string }) => {
     try {
       await updateSchedule(id, inputData);
-      const data = await searchSchedules(filters);
-      setSchedules(data);
+      await reload();
     } catch (err: any) {
       console.error(err);
       throw err;
@@ -138,8 +114,7 @@ export const Dashboard: React.FC = () => {
   const handleDelete = async (id: string, deleteMode?: 'all' | 'current' | 'future') => {
     try {
       await deleteSchedule(id, deleteMode);
-      const data = await searchSchedules(filters);
-      setSchedules(data);
+      await reload();
     } catch (err: any) {
       console.error(err);
       throw err;
@@ -149,8 +124,7 @@ export const Dashboard: React.FC = () => {
   const handlePatchTime = async (id: string, startTime: string, endTime: string, recurrenceEditMode?: 'all' | 'current' | 'future') => {
     try {
       const saved = await patchScheduleTime(id, { startTime, endTime, recurrenceEditMode });
-      const data = await searchSchedules(filters);
-      setSchedules(data);
+      await reload();
       return saved;
     } catch (err: any) {
       console.error(err);
@@ -177,18 +151,20 @@ export const Dashboard: React.FC = () => {
     }
   };
 
-  const isGroupViewer = viewMode === 'group' && (() => {
-    const group = groups.find((g) => g._id === activeGroupId);
-    if (!group) return true;
-    const ownerId = typeof group.owner === 'string' ? group.owner : group.owner._id;
-    const currentUserId = (() => { try { return JSON.parse(localStorage.getItem('user') || '{}')._id; } catch { return ''; } })();
-    if (ownerId === currentUserId) return false; // owner = editor
-    const member = group.members?.find((m) => {
-      const uid = typeof m.user === 'string' ? m.user : m.user._id;
-      return uid === currentUserId;
-    });
-    return member?.role === 'viewer';
-  })();
+  const currentUserId = useMemo(() => {
+    try { return String(JSON.parse(localStorage.getItem('user') || '{}')._id || ''); } catch { return ''; }
+  }, []);
+  const activeGroup = groups.find((g) => g._id === activeGroupId);
+  const activeGroupRole = viewMode === 'group' && activeGroup ? getMyGroupRole(activeGroup, currentUserId) : null;
+  const isGroupViewer = viewMode === 'group' && activeGroupRole !== 'owner' && activeGroupRole !== 'editor';
+  // Groups this user may put events in (owner/editor)
+  const editableGroups = useMemo(
+    () => groups.filter((g) => {
+      const role = getMyGroupRole(g, currentUserId);
+      return role === 'owner' || role === 'editor';
+    }),
+    [groups, currentUserId]
+  );
 
   return (
     <div>
@@ -229,6 +205,9 @@ export const Dashboard: React.FC = () => {
           onPatchTime={handlePatchTime}
           onFilterChange={handleFilterChange}
           readOnly={isGroupViewer || false}
+          groupOptions={editableGroups}
+          defaultGroupId={viewMode === 'group' && !isGroupViewer ? activeGroupId : null}
+          canEditGroupEvents={viewMode === 'group' && !isGroupViewer}
         />
       </Card>
     </div>

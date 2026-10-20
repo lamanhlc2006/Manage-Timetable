@@ -210,6 +210,7 @@
     "conflictBlockedMsg": "Cannot create event due to conflict with:",
     "startTimeBeforeEndTime": "Start time must be strictly before end time!",
     "noPermissionToMove": "You don't have permission to move this event.",
+    "groupLabel": "Calendar",
     "movedSuccess": "Event moved",
     "movedSuccessDesc": "The event time has been updated.",
     "moveUndone": "Move undone!",

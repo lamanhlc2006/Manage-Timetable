@@ -46,6 +46,10 @@ interface EventFormModalProps {
   instanceDate?: string;
   onManageCategories?: () => void;
   initialRange?: CreateInitialRange | null;
+  /** Groups the user may add events to (owner/editor). Empty → no group picker. */
+  groupOptions?: { _id: string; name: string; color: string }[];
+  /** Group preselected for a new event (e.g. while viewing that group's calendar) */
+  defaultGroupId?: string | null;
 }
 
 export const EventFormModal: React.FC<EventFormModalProps> = ({
@@ -60,6 +64,8 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
   instanceDate: _instanceDate,
   onManageCategories,
   initialRange,
+  groupOptions = [],
+  defaultGroupId = null,
 }) => {
   const { t } = useTranslation();
   const [form] = Form.useForm();
@@ -104,6 +110,7 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
           recurrenceCount: event.recurrence?.count || 10,
           recurrenceEndType: endType,
           isAllDay: event.isAllDay || false,
+          group: event.group ? (typeof event.group === 'string' ? event.group : event.group._id) : null,
           reminderMinutes: event.reminderMinutes !== undefined ? event.reminderMinutes : null,
         });
         // Detect custom reminder
@@ -160,11 +167,12 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
             recurrenceEndType: 'never',
             isAllDay: initialRange?.isAllDay || false,
             reminderMinutes: 15,
+            group: defaultGroupId,
           });
         }
       }
     }
-  }, [visible, mode, event, form, categoriesList, initialRange]);
+  }, [visible, mode, event, form, categoriesList, initialRange, defaultGroupId]);
 
   // Conflict detection state
   const [conflictInfo, setConflictInfo] = useState<{
@@ -313,6 +321,18 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
             ))}
           </Select>
         </Form.Item>
+
+        {groupOptions.length > 0 && (
+          <Form.Item name="group" label={t('calendar.groupLabel', 'Lịch')}>
+            <Select allowClear placeholder={t('group.personalCalendar', 'Lịch cá nhân')}>
+              {groupOptions.map((g) => (
+                <Option key={g._id} value={g._id}>
+                  <Badge color={g.color} text={g.name} />
+                </Option>
+              ))}
+            </Select>
+          </Form.Item>
+        )}
 
         <Form.Item name="tags" label={t('calendar.tags')}>
           <Select

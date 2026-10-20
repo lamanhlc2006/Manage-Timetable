@@ -15,6 +15,14 @@ import {
   splitExceptions,
   plainRecurrence,
 } from '../utils/recurrenceEdit';
+import { findGroupRole, canEditInGroup, canModifySchedule, groupAudience } from '../utils/groupAccess';
+
+/** Realtime fan-out of a group event to every member except the ones already notified. */
+const broadcastToGroup = async (groupId: unknown, emit: (userId: string) => void, skip: string[] = []) => {
+  if (!groupId) return;
+  const { group } = await findGroupRole(groupId, null);
+  groupAudience(group).filter((uid) => !skip.includes(uid)).forEach(emit);
+};
 
 /**
  * @desc    Get upcoming schedules in the next 24 hours
@@ -200,7 +208,7 @@ export const getSchedules = async (req: AuthRequest, res: Response): Promise<voi
  * @access  Private/Admin
  */
 export const createSchedule = async (req: AuthRequest, res: Response): Promise<void> => {
-  const { title, description, startTime, endTime, color, category, priority, tags, isAllDay } = req.body;
+  const { title, description, startTime, endTime, color, category, priority, tags, isAllDay, group } = req.body;
 
   try {
     if (!req.user) {
@@ -221,6 +229,19 @@ export const createSchedule = async (req: AuthRequest, res: Response): Promise<v
     if (!isAllDay && start >= end) {
       res.status(400).json({ message: 'Start time must be strictly before end time' });
       return;
+    }
+
+    // Group event: only the group's owner/editors may add to it (GRP-01)
+    if (group) {
+      const { group: groupDoc, role } = await findGroupRole(group, req.user._id);
+      if (!groupDoc) {
+        res.status(404).json({ message: 'Nhóm không tồn tại' });
+        return;
+      }
+      if (!canEditInGroup(role) && req.user.role !== 'admin') {
+        res.status(403).json({ message: 'Bạn không có quyền thêm sự kiện vào nhóm này' });
+        return;
+      }
     }
 
     // Fetch user's buffer setting
@@ -270,6 +291,7 @@ export const createSchedule = async (req: AuthRequest, res: Response): Promise<v
       reminderMinutes,
       reminderSent: false,
       createdBy: req.user._id,
+      group: group || undefined,
     });
 
     const populatedSchedule = await Schedule.findById(newSchedule._id).populate('createdBy', 'username email role');
@@ -277,6 +299,7 @@ export const createSchedule = async (req: AuthRequest, res: Response): Promise<v
     // Emit Socket.IO real-time event
     if (req.user) {
       emitScheduleCreated(req.user._id.toString(), populatedSchedule);
+      await broadcastToGroup(group, (uid) => emitScheduleCreated(uid, populatedSchedule), [req.user._id.toString()]);
     }
 
     // Auto-create notifications for other active users when an Admin creates a schedule
@@ -307,7 +330,7 @@ export const createSchedule = async (req: AuthRequest, res: Response): Promise<v
  */
 export const updateSchedule = async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
-  const { title, description, startTime, endTime, color, category, priority, tags, recurrence, recurrenceEditMode, isAllDay } = req.body;
+  const { title, description, startTime, endTime, color, category, priority, tags, recurrence, recurrenceEditMode, isAllDay, group } = req.body;
 
   try {
     let targetId = id;
@@ -342,13 +365,25 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
       ? (schedule.createdBy as any)._id.toString()
       : schedule.createdBy.toString();
 
-    const isOwner = createdById === req.user._id.toString();
-    const isAdminUser = req.user.role === 'admin';
-
-    if (!isOwner && !isAdminUser) {
+    // Creator, admin, or an owner/editor of the event's group (GRP-02)
+    if (!(await canModifySchedule(schedule, req.user))) {
       res.status(403).json({ message: 'Bạn không có quyền chỉnh sửa/xóa lịch trình này' });
       return;
     }
+
+    // Moving the event into a group requires edit rights there
+    if (group) {
+      const { group: groupDoc, role } = await findGroupRole(group, req.user._id);
+      if (!groupDoc) {
+        res.status(404).json({ message: 'Nhóm không tồn tại' });
+        return;
+      }
+      if (!canEditInGroup(role) && req.user.role !== 'admin') {
+        res.status(403).json({ message: 'Bạn không có quyền thêm sự kiện vào nhóm này' });
+        return;
+      }
+    }
+    const effectiveGroup = group !== undefined ? group || undefined : schedule.group;
 
     const isRecurringSeries = !!schedule.recurrence && schedule.recurrence.type !== 'none';
 
@@ -407,10 +442,11 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
       const effectiveRecurrence = editMode === 'current' && editsOneOccurrence
         ? undefined
         : (recurrence !== undefined ? recurrence : schedule.recurrence);
-      const updateUser = await User.findById(req.user._id).select('bufferMinutes');
+      // Check against the owner's calendar, not the editor's (CAL-20)
+      const updateUser = await User.findById(createdById).select('bufferMinutes');
       const updateBuffer = (updateUser as any)?.bufferMinutes || 0;
       const overlapping = await checkScheduleConflicts(
-        req.user._id.toString(),
+        createdById,
         start,
         end,
         targetId,
@@ -422,7 +458,7 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
         // Suggest the next available time slot with the same duration
         const durationMs = end.getTime() - start.getTime();
         const suggestedSlot = await suggestNextAvailableSlot(
-          req.user._id.toString(),
+          createdById,
           durationMs,
           start,
           targetId
@@ -451,6 +487,7 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
       isAllDay: effectiveAllDay,
       reminderMinutes: req.body.reminderMinutes !== undefined ? req.body.reminderMinutes : schedule.reminderMinutes,
       createdBy: schedule.createdBy,
+      group: effectiveGroup,
     });
 
     if (editMode === 'current' && editsOneOccurrence && schedule.recurrence) {
@@ -468,6 +505,7 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
 
       const populated = await Schedule.findById(newExceptionSchedule._id).populate('createdBy', 'username email role');
       emitScheduleUpdated(createdById, populated);
+      await broadcastToGroup(effectiveGroup, (uid) => emitScheduleUpdated(uid, populated), [createdById]);
       res.json(populated);
       return;
     }
@@ -505,6 +543,7 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
       const populated = await Schedule.findById(newSchedule._id).populate('createdBy', 'username email role');
       emitScheduleUpdated(createdById, schedule);
       emitScheduleCreated(createdById, populated);
+      await broadcastToGroup(effectiveGroup, (uid) => emitScheduleCreated(uid, populated), [createdById]);
       res.json(populated);
       return;
     }
@@ -527,6 +566,7 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
       };
     }
     if (isAllDay !== undefined) updateData.isAllDay = isAllDay;
+    if (group !== undefined) updateData.group = group || undefined;
     if (startTime !== undefined || endTime !== undefined) {
       updateData.startTime = start;
       updateData.endTime = end;
@@ -549,13 +589,22 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
 
     if (req.user) {
       emitScheduleUpdated(targetUserId, updatedSchedule);
+      // Old and new group both need to refresh when the event moves between groups
+      const notified = [targetUserId];
+      for (const g of new Set([String(schedule.group || ''), String(effectiveGroup || '')])) {
+        if (!g) continue;
+        await broadcastToGroup(g, (uid) => {
+          notified.push(uid);
+          emitScheduleUpdated(uid, updatedSchedule);
+        }, notified);
+      }
 
       if (targetUserId !== req.user._id.toString()) {
         await Notification.create({
           recipient: targetUserId,
           type: 'update',
           title: 'Lịch trình đã được thay đổi',
-          message: `Lịch trình "${schedule.title}" của bạn đã được quản trị viên cập nhật.`,
+          message: `Lịch trình "${schedule.title}" của bạn đã được ${req.user.role === 'admin' ? 'quản trị viên' : 'thành viên nhóm'} cập nhật.`,
           relatedSchedule: targetId,
         });
       } else if (req.user.role === 'admin') {
@@ -619,10 +668,8 @@ export const deleteSchedule = async (req: AuthRequest, res: Response): Promise<v
       ? (schedule.createdBy as any)._id.toString()
       : schedule.createdBy.toString();
 
-    const isOwner = createdById === req.user._id.toString();
-    const isAdminUser = req.user.role === 'admin';
-
-    if (!isOwner && !isAdminUser) {
+    // Creator, admin, or an owner/editor of the event's group (GRP-02)
+    if (!(await canModifySchedule(schedule, req.user))) {
       res.status(403).json({ message: 'Bạn không có quyền chỉnh sửa/xóa lịch trình này' });
       return;
     }
@@ -674,7 +721,7 @@ export const deleteSchedule = async (req: AuthRequest, res: Response): Promise<v
           recipient: targetUserId,
           type: 'update',
           title: 'Lịch trình đã bị xóa',
-          message: `Lịch trình "${schedule.title}" của bạn đã bị quản trị viên xóa.`,
+          message: `Lịch trình "${schedule.title}" của bạn đã bị ${req.user.role === 'admin' ? 'quản trị viên' : 'thành viên nhóm'} xóa.`,
         });
       } else if (req.user.role === 'admin') {
         const otherUsers = await User.find({ _id: { $ne: req.user._id }, isActive: true }).select('_id');
@@ -695,6 +742,7 @@ export const deleteSchedule = async (req: AuthRequest, res: Response): Promise<v
 
     if (req.user) {
       emitScheduleDeleted(targetUserId, targetId);
+      await broadcastToGroup(schedule.group, (uid) => emitScheduleDeleted(uid, targetId), [targetUserId]);
     }
 
     res.json({ message: 'Toàn bộ chuỗi lịch trình lặp đã được xóa thành công', id: targetId });

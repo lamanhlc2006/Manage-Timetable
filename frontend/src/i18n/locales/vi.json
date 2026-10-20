@@ -210,6 +210,7 @@
     "conflictBlockedMsg": "Không thể tạo sự kiện vì bị trùng lịch với:",
     "startTimeBeforeEndTime": "Thời gian bắt đầu phải trước thời gian kết thúc!",
     "noPermissionToMove": "Bạn không có quyền di chuyển sự kiện này.",
+    "groupLabel": "Lịch",
     "movedSuccess": "Đã di chuyển lịch trình",
     "movedSuccessDesc": "Thời gian sự kiện đã được cập nhật thành công.",
     "moveUndone": "Đã hoàn tác di chuyển lịch trình!",

@@ -60,7 +60,15 @@ describe('groupService', () => {
   it('getGroupSchedules should call GET /groups/:id/schedules', async () => {
     vi.mocked(api.get).mockResolvedValue({ data: [{ _id: 's1', title: 'Meeting' }] });
     const result = await getGroupSchedules('g1');
-    expect(api.get).toHaveBeenCalledWith('/groups/g1/schedules');
+    expect(api.get).toHaveBeenCalledWith('/groups/g1/schedules', { params: undefined });
     expect(result).toHaveLength(1);
+  });
+
+  it('getGroupSchedules forwards the visible range', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: [] });
+    await getGroupSchedules('g1', { startTime: '2026-10-01T00:00:00Z', endTime: '2026-11-01T00:00:00Z' });
+    expect(api.get).toHaveBeenCalledWith('/groups/g1/schedules', {
+      params: { startTime: '2026-10-01T00:00:00Z', endTime: '2026-11-01T00:00:00Z' },
+    });
   });
 });

@@ -4,6 +4,8 @@ import { User } from '../models/User';
 import { Schedule } from '../models/Schedule';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import { handleControllerError, isValidObjectId } from '../utils/errorHandler';
+import { getGroupRole } from '../utils/groupAccess';
+import { expandRecurringEvents } from '../config/recurrenceHelper';
 
 // POST /api/groups — Create group
 export const createGroup = async (req: AuthRequest, res: Response): Promise<void> => {
@@ -122,10 +124,29 @@ export const getGroupSchedules = async (req: AuthRequest, res: Response): Promis
     if (!req.user) { res.status(401).json({ message: 'Unauthorized' }); return; }
     const group = await Group.findById(req.params.id);
     if (!group) { res.status(404).json({ message: 'Nhóm không tồn tại' }); return; }
-    const isOwner = group.owner.toString() === req.user._id.toString();
-    const isMember = group.members.some((m: any) => m.user.toString() === req.user!._id.toString());
-    if (!isOwner && !isMember) { res.status(403).json({ message: 'Bạn không phải thành viên nhóm này' }); return; }
-    const schedules = await Schedule.find({ group: group._id }).populate('createdBy', 'username email');
-    res.json(schedules);
+    if (!getGroupRole(group, req.user._id) && req.user.role !== 'admin') {
+      res.status(403).json({ message: 'Bạn không phải thành viên nhóm này' });
+      return;
+    }
+
+    // Same default window as GET /schedules; recurring events expanded into occurrences (GRP-03)
+    const parseDate = (v: unknown) => (v ? new Date(String(v)) : null);
+    const from = parseDate(req.query.startTime);
+    const to = parseDate(req.query.endTime);
+    const rangeStart = from && !isNaN(from.getTime()) ? from : new Date(Date.now() - 90 * 24 * 3600 * 1000);
+    const rangeEnd = to && !isNaN(to.getTime()) ? to : new Date(Date.now() + 180 * 24 * 3600 * 1000);
+
+    const schedules = await Schedule.find({
+      group: group._id,
+      $or: [
+        { 'recurrence.type': { $exists: true, $ne: 'none' } },
+        { startTime: { $lt: rangeEnd }, endTime: { $gt: rangeStart } },
+      ],
+    })
+      // Members only need to know who created it, not their email
+      .populate('createdBy', 'username')
+      .lean();
+
+    res.json(expandRecurringEvents(schedules as any, rangeStart, rangeEnd));
   } catch (error: any) { handleControllerError(res, error, 'Get group schedules error'); }
 };
