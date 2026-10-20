@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { message } from 'antd';
 import { disconnectSocket } from './socketService';
+import { clearUserSessionData } from '../utils/sessionCleanup';
 
 axios.defaults.withCredentials = true;
 
@@ -57,9 +58,7 @@ export const clearAuthAndRedirect = () => {
   if (isAuthCleared) return;
   isAuthCleared = true;
 
-  localStorage.removeItem('user');
-  localStorage.removeItem('token');
-  localStorage.removeItem('offlineMode');
+  clearUserSessionData();
 
   try {
     disconnectSocket();

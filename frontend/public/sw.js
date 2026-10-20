@@ -1,4 +1,30 @@
-const CACHE_NAME = 'timetable-v1';
+// v2: API responses moved out of this cache into per-user caches (PWA-01);
+// bumping the name makes `activate` drop the old shared cache.
+const CACHE_NAME = 'timetable-v2';
+const API_CACHE_PREFIX = 'timetable-api-';
+
+// Only these read endpoints are kept for offline viewing. Never auth, share links, feeds.
+const CACHEABLE_API = [/^\/api\/schedules(\/search|\/upcoming)?$/, /^\/api\/categories$/, /^\/api\/tags$/, /^\/api\/notifications$/];
+
+/** User id from the request's Bearer JWT (payload `{ id }`), or null when anonymous. */
+const getUserIdFromRequest = (request) => {
+  const auth = request.headers.get('Authorization') || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+  const payload = token.split('.')[1];
+  if (!payload) return null;
+  try {
+    const json = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
+    return json && json.id ? String(json.id) : null;
+  } catch (e) {
+    return null;
+  }
+};
+
+const offlineResponse = () =>
+  new Response(JSON.stringify({ message: 'Bạn đang ngoại tuyến' }), {
+    status: 503,
+    headers: { 'Content-Type': 'application/json' },
+  });
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -22,7 +48,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((name) => {
-          if (name !== CACHE_NAME) {
+          if (name !== CACHE_NAME && !name.startsWith(API_CACHE_PREFIX)) {
             return caches.delete(name);
           }
           return null;
@@ -48,28 +74,30 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // API Requests Strategy: Network First with Cache Fallback
+  // API Requests: network first. Only allow-listed reads of a logged-in user are cached,
+  // each user in their own cache, so another account on this device never sees them (PWA-01).
   if (url.pathname.startsWith('/api/')) {
+    const userId = getUserIdFromRequest(request);
+    const cacheable = userId && CACHEABLE_API.some((re) => re.test(url.pathname));
+    if (!cacheable) {
+      event.respondWith(fetch(request).catch(offlineResponse));
+      return;
+    }
+    const userCache = API_CACHE_PREFIX + userId;
     event.respondWith(
       fetch(request)
         .then((response) => {
           if (response.status === 200) {
             const responseClone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, responseClone));
+            caches.open(userCache).then((cache) => cache.put(request, responseClone));
           }
           return response;
         })
-        .catch(() => {
-          return caches.match(request).then((cachedResponse) => {
-            if (cachedResponse) {
-              return cachedResponse;
-            }
-            return new Response(JSON.stringify({ message: 'Bạn đang ngoại tuyến' }), {
-              status: 503,
-              headers: { 'Content-Type': 'application/json' },
-            });
-          });
-        })
+        .catch(() =>
+          caches.open(userCache)
+            .then((cache) => cache.match(request))
+            .then((cachedResponse) => cachedResponse || offlineResponse())
+        )
     );
     return;
   }
@@ -90,6 +118,18 @@ self.addEventListener('fetch', (event) => {
       return cachedResponse || fetchPromise;
     })
   );
+});
+
+// Page → SW messages
+self.addEventListener('message', (event) => {
+  // Sent on logout / session expiry: drop every user's cached API data
+  if (event.data && event.data.type === 'CLEAR_API_CACHE') {
+    event.waitUntil(
+      caches.keys().then((names) =>
+        Promise.all(names.filter((n) => n.startsWith(API_CACHE_PREFIX)).map((n) => caches.delete(n)))
+      )
+    );
+  }
 });
 
 // Web Push Notification Listener

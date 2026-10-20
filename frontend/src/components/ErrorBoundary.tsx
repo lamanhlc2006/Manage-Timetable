@@ -1,5 +1,6 @@
 import React from 'react';
 import { Result, Button } from 'antd';
+import { clearUserSessionData } from '../utils/sessionCleanup';
 
 interface Props {
   children: React.ReactNode;
@@ -25,8 +26,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
   }
 
   handleReload = () => {
-    localStorage.removeItem('user');
-    localStorage.removeItem('token');
+    clearUserSessionData();
     window.location.href = '/login';
   };
 

@@ -31,7 +31,8 @@ import {
   NotificationItem,
 } from '../services/notificationService';
 import { getUpcomingSchedules, ScheduleEvent } from '../services/scheduleService';
-import { subscribeToScheduleEvents } from '../services/socketService';
+import { subscribeToScheduleEvents, disconnectSocket } from '../services/socketService';
+import { clearUserSessionData } from '../utils/sessionCleanup';
 
 dayjs.extend(relativeTime);
 dayjs.locale('vi');
@@ -248,8 +249,12 @@ export const CommonLayout: React.FC = () => {
     } catch (err) {
       console.error('Logout error', err);
     }
-    localStorage.removeItem('user');
-    localStorage.removeItem('offlineMode');
+    clearUserSessionData();
+    try {
+      disconnectSocket();
+    } catch {
+      // ignore socket errors during logout
+    }
     navigate('/login');
   };
 
