@@ -5,7 +5,7 @@ import { Notification } from '../models/Notification';
 import { User } from '../models/User';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import { expandRecurringEvents, checkScheduleConflicts, suggestNextAvailableSlot } from '../config/recurrenceHelper';
-import { escapeRegex } from '../utils/stringUtils';
+import { escapeRegex, normalizeTags } from '../utils/stringUtils';
 import { handleControllerError, isValidObjectId } from '../utils/errorHandler';
 import { emitScheduleCreated, emitScheduleUpdated, emitScheduleDeleted } from '../config/socket';
 import {
@@ -794,9 +794,8 @@ export const searchSchedules = async (req: AuthRequest, res: Response): Promise<
     }
 
     if (tags) {
-      const tagList = Array.isArray(tags)
-        ? tags
-        : (tags as string).split(',').map((t) => t.trim()).filter(Boolean);
+      // Accept "#tag" or "tag" — stored tags have no '#' (TAG-01)
+      const tagList = normalizeTags(Array.isArray(tags) ? tags : String(tags).split(','));
       if (tagList.length > 0) {
         filterQuery.tags = { $all: tagList };
       }

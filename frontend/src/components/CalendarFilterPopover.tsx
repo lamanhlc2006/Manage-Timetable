@@ -4,6 +4,7 @@ import { FilterOutlined, SearchOutlined, CheckCircleOutlined, ClockCircleOutline
 import { CategoryItem } from '../services/categoryService';
 import { TagItem } from '../services/tagService';
 import { useTranslation } from 'react-i18next';
+import { normalizeTag, displayTag } from '../utils/tags';
 
 const { Option } = Select;
 
@@ -249,8 +250,8 @@ export const CalendarFilterPopover: React.FC<CalendarFilterPopoverProps> = ({
               allowClear
             >
               {tagsList.map((tag) => (
-                <Option key={tag._id} value={tag.name}>
-                  <Tag color={tag.color} style={{ borderRadius: '4px', margin: 0 }}>{tag.name}</Tag>
+                <Option key={tag._id} value={normalizeTag(tag.name) || tag.name}>
+                  <Tag color={tag.color} style={{ borderRadius: '4px', margin: 0 }}>{displayTag(tag.name)}</Tag>
                 </Option>
               ))}
             </Select>

@@ -1,6 +1,7 @@
 import { Schema, model, Types } from 'mongoose';
 import { ISchedule } from '../types';
 import { DEFAULT_CATEGORY } from '../constants';
+import { normalizeTags } from '../utils/stringUtils';
 
 const ScheduleSchema = new Schema<ISchedule>(
   {
@@ -30,12 +31,11 @@ const ScheduleSchema = new Schema<ISchedule>(
       trim: true,
       default: DEFAULT_CATEGORY,
     },
-    tags: [
-      {
-        type: String,
-        trim: true,
-      },
-    ],
+    tags: {
+      type: [{ type: String, trim: true }],
+      // Stored without '#' whatever the client sends (TAG-01)
+      set: normalizeTags,
+    },
     priority: {
       type: String,
       enum: ['low', 'medium', 'high'],

@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { Tag } from '../models/Tag';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import { handleControllerError, isValidObjectId } from '../utils/errorHandler';
+import { normalizeTag } from '../utils/stringUtils';
 
 /**
  * @desc    Get all tags for the current user
@@ -36,20 +37,21 @@ export const createTag = async (req: AuthRequest, res: Response): Promise<void> 
       return;
     }
 
-    if (!name || !name.trim()) {
+    const tagName = normalizeTag(name);
+    if (!tagName) {
       res.status(400).json({ message: 'Tên thẻ tag không được để trống' });
       return;
     }
 
     // Check for duplicate name for this user
-    const existing = await Tag.findOne({ createdBy: req.user._id, name: name.trim() });
+    const existing = await Tag.findOne({ createdBy: req.user._id, name: tagName });
     if (existing) {
       res.status(409).json({ message: 'Thẻ tag với tên này đã tồn tại' });
       return;
     }
 
     const tag = await Tag.create({
-      name: name.trim(),
+      name: tagName,
       color: color || '#1890ff',
       createdBy: req.user._id,
     });
@@ -92,7 +94,14 @@ export const updateTag = async (req: AuthRequest, res: Response): Promise<void> 
       return;
     }
 
-    if (name !== undefined) tag.name = name.trim();
+    if (name !== undefined) {
+      const tagName = normalizeTag(name);
+      if (!tagName) {
+        res.status(400).json({ message: 'Tên thẻ tag không được để trống' });
+        return;
+      }
+      tag.name = tagName;
+    }
     if (color !== undefined) tag.color = color;
 
     await tag.save();

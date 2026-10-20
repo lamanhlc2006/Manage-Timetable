@@ -1,4 +1,5 @@
-import { escapeRegex } from '../src/utils/stringUtils';
+import { escapeRegex, normalizeTag, normalizeTags } from '../src/utils/stringUtils';
+import { Schedule } from '../src/models/Schedule';
 
 describe('stringUtils - escapeRegex', () => {
   it('should return plain alphanumeric text without spaces unchanged', () => {
@@ -18,5 +19,23 @@ describe('stringUtils - escapeRegex', () => {
 
     expect(regex.test('admin.*')).toBe(true);
     expect(regex.test('admin123')).toBe(false);
+  });
+});
+
+describe('normalizeTag / normalizeTags (TAG-01)', () => {
+  it('strips the leading "#" and whitespace', () => {
+    expect(normalizeTag('#Toán')).toBe('Toán');
+    expect(normalizeTag('  ##lab ')).toBe('lab');
+    expect(normalizeTag('#')).toBe('');
+  });
+
+  it('dedupes tags that differ only by "#"', () => {
+    expect(normalizeTags(['#a', 'a', '', ' #b '])).toEqual(['a', 'b']);
+    expect(normalizeTags(undefined)).toEqual([]);
+  });
+
+  it('Schedule model stores tags without "#" whatever the client sends', () => {
+    const doc = new Schedule({ tags: ['#Toán', 'Toán', '#Lý'] });
+    expect([...(doc.tags || [])]).toEqual(['Toán', 'Lý']);
   });
 });

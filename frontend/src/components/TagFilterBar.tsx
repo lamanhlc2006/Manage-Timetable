@@ -3,6 +3,7 @@ import { Tag, Space, Typography, Tooltip } from 'antd';
 import { TagsOutlined, CloseOutlined } from '@ant-design/icons';
 import { TagItem } from '../services/tagService';
 import { useTranslation } from 'react-i18next';
+import { normalizeTag, displayTag } from '../utils/tags';
 
 interface TagFilterBarProps {
   tagsList: TagItem[];
@@ -44,7 +45,8 @@ export const TagFilterBar: React.FC<TagFilterBarProps> = ({
 
       <Space size={[4, 4]} wrap>
         {tagsList.map((tag) => {
-          const isActive = activeTags.includes(tag.name);
+          const tagValue = normalizeTag(tag.name) || tag.name;
+          const isActive = activeTags.includes(tagValue);
           return (
             <Tag
               key={tag._id}
@@ -60,9 +62,9 @@ export const TagFilterBar: React.FC<TagFilterBarProps> = ({
                 border: isActive ? `1px solid ${tag.color}` : '1px solid #d9d9d9',
                 fontWeight: isActive ? 600 : 400,
               }}
-              onClick={() => onToggleTag(tag.name)}
+              onClick={() => onToggleTag(tagValue)}
             >
-              {isActive && '✓ '}{tag.name}
+              {isActive && '✓ '}{displayTag(tag.name)}
             </Tag>
           );
         })}

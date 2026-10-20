@@ -4,6 +4,7 @@ import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
 import { ScheduleEvent } from '../services/scheduleService';
 import { DEFAULT_CATEGORY } from '../constants';
+import { normalizeTag, normalizeTags, displayTag } from '../utils/tags';
 
 const { Option } = Select;
 
@@ -66,18 +67,6 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
   const [customMinutes, setCustomMinutes] = useState<number>(10);
   const [recurrenceEndType, setRecurrenceEndType] = useState<'never' | 'count' | 'endDate'>('never');
 
-  // Tag sanitization: strip special chars, auto-prefix '#'
-  const sanitizeTag = (tag: string): string | null => {
-    // Remove special characters, keep letters (including Vietnamese), digits, underscore, hyphen
-    let cleaned = tag.replace(/[.,\/?<>!@$%^&*()=+\[\]{}|\\;:'"~`]/g, '').trim();
-    if (!cleaned) return null;
-    // Auto-prefix '#' if not already present
-    if (!cleaned.startsWith('#')) {
-      cleaned = '#' + cleaned;
-    }
-    return cleaned;
-  };
-
   const PRESET_REMINDERS = [
     { value: null, label: t('calendar.reminderNone', 'Không nhắc nhở') },
     { value: 5, label: t('calendar.reminder5mOption', '5 phút trước') },
@@ -106,7 +95,7 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
           color: event.color,
           range: [dayjs(event.startTime), dayjs(event.endTime)],
           category: event.category || DEFAULT_CATEGORY,
-          tags: event.tags || [],
+          tags: normalizeTags(event.tags || []),
           priority: event.priority || 'medium',
           recurrenceType: event.recurrence?.type || 'none',
           recurrenceInterval: event.recurrence?.interval || 1,
@@ -141,7 +130,7 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
               event.endTime ? dayjs(event.endTime) : dayjs().hour(10).minute(0).second(0),
             ],
             category: event.category || categoriesList[0]?.name || DEFAULT_CATEGORY,
-            tags: event.tags || [],
+            tags: normalizeTags(event.tags || []),
             priority: event.priority || 'medium',
             recurrenceType: event.recurrence?.type || 'none',
             recurrenceInterval: event.recurrence?.interval || 1,
@@ -204,12 +193,9 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
         return;
       }
 
-      // Sanitize tags: strip special chars, auto-prefix '#', remove empty/dupes
+      // Tags are saved without '#' (only displayed with it), no special chars, no dupes
       if (values.tags && values.tags.length > 0) {
-        const sanitized = values.tags
-          .map((tag: string) => sanitizeTag(tag))
-          .filter((tag: string | null): tag is string => tag !== null);
-        values.tags = [...new Set(sanitized)]; // deduplicate
+        values.tags = normalizeTags(values.tags);
       }
 
       // Resolve custom reminder: -1 sentinel → actual minutes
@@ -335,17 +321,14 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
             style={{ width: '100%' }}
             tokenSeparators={[',', ' ']}
             onChange={(values: string[]) => {
-              const sanitized = values
-                .map((v) => sanitizeTag(v))
-                .filter((v): v is string => v !== null);
-              const unique = [...new Set(sanitized)];
-              if (sanitized.length < values.length) {
+              const unique = normalizeTags(values);
+              if (values.some((v) => normalizeTag(v) === null)) {
                 message.warning(t('calendar.tagInvalidChars', 'Thẻ không được chứa ký tự đặc biệt'));
               }
               form.setFieldValue('tags', unique);
             }}
             tagRender={(props) => {
-              const { label, closable, onClose } = props;
+              const { value, closable, onClose } = props;
               return (
                 <Tag
                   color="blue"
@@ -353,14 +336,14 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
                   onClose={onClose}
                   style={{ marginRight: 3 }}
                 >
-                  {label}
+                  {displayTag(String(value))}
                 </Tag>
               );
             }}
           >
             {tagsList.map((tag) => (
-              <Option key={tag._id} value={tag.name.startsWith('#') ? tag.name : `#${tag.name}`}>
-                {tag.name.startsWith('#') ? tag.name : `#${tag.name}`}
+              <Option key={tag._id} value={normalizeTag(tag.name) || tag.name}>
+                {displayTag(tag.name)}
               </Option>
             ))}
           </Select>

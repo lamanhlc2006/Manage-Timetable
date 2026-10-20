@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { ScheduleEvent } from '../services/scheduleService';
 import { DEFAULT_CATEGORY } from '../constants';
 import { canModifyEvent as canModify } from '../utils/permissions';
+import { displayTag } from '../utils/tags';
 
 interface EventDetailModalProps {
   visible: boolean;
@@ -98,7 +99,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
                 <td style={{ padding: '8px 0' }}>
                   {event.tags.map((tag) => (
                     <Tag key={tag} color="blue" style={{ borderRadius: '4px' }}>
-                      {tag.startsWith('#') ? tag : `#${tag}`}
+                      {displayTag(tag)}
                     </Tag>
                   ))}
                 </td>
