@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 export interface RecurrenceChoiceModalProps {
   visible: boolean;
-  actionType: 'edit' | 'delete';
+  actionType: 'edit' | 'delete' | 'move';
   editMode: 'all' | 'current' | 'future';
   onModeChange: (mode: 'all' | 'current' | 'future') => void;
   onConfirm: () => void;

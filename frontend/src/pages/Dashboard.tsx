@@ -148,9 +148,10 @@ export const Dashboard: React.FC = () => {
 
   const handlePatchTime = async (id: string, startTime: string, endTime: string, recurrenceEditMode?: 'all' | 'current' | 'future') => {
     try {
-      await patchScheduleTime(id, { startTime, endTime, recurrenceEditMode });
+      const saved = await patchScheduleTime(id, { startTime, endTime, recurrenceEditMode });
       const data = await searchSchedules(filters);
       setSchedules(data);
+      return saved;
     } catch (err: any) {
       console.error(err);
       throw err;

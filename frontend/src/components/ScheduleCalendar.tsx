@@ -49,7 +49,7 @@ interface ScheduleCalendarProps {
   onCreate: (data: CreateScheduleInput & { force?: boolean }) => Promise<void>;
   onUpdate: (id: string, data: Partial<CreateScheduleInput> & { force?: boolean; recurrenceEditMode?: 'all' | 'current' | 'future'; instanceDate?: string }) => Promise<void>;
   onDelete: (id: string, deleteMode?: 'all' | 'current' | 'future') => Promise<void>;
-  onPatchTime?: (id: string, startTime: string, endTime: string, recurrenceEditMode?: 'all' | 'current' | 'future') => Promise<void>;
+  onPatchTime?: (id: string, startTime: string, endTime: string, recurrenceEditMode?: 'all' | 'current' | 'future') => Promise<ScheduleEvent | void>;
   onFilterChange: (filters: {
     keyword?: string;
     categories?: string[];
@@ -98,7 +98,9 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
 
   // Recurrence action dialog states
   const [isRecurrenceChoiceVisible, setIsRecurrenceChoiceVisible] = useState(false);
-  const [recurrenceActionType, setRecurrenceActionType] = useState<'edit' | 'delete'>('edit');
+  const [recurrenceActionType, setRecurrenceActionType] = useState<'edit' | 'delete' | 'move'>('edit');
+  // Drag/resize of a recurring occurrence waiting for the user to pick a scope (REC-09)
+  const pendingMoveRef = useRef<any>(null);
   const [recurrenceEditMode, setRecurrenceEditMode] = useState<'all' | 'current' | 'future'>('all');
 
   // Data states
@@ -492,7 +494,11 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
 
   const handleRecurrenceChoiceAction = async (mode: 'all' | 'current' | 'future') => {
     setIsRecurrenceChoiceVisible(false);
-    if (recurrenceActionType === 'edit') {
+    if (recurrenceActionType === 'move') {
+      const changeInfo = pendingMoveRef.current;
+      pendingMoveRef.current = null;
+      if (changeInfo) await performMove(changeInfo, mode);
+    } else if (recurrenceActionType === 'edit') {
       handleSwitchToEdit(mode);
     } else {
       await handleDeleteAction(mode);
@@ -576,45 +582,79 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
     }
   };
 
+  const savePatch = async (id: string, startTime: string, endTime: string, mode?: 'all' | 'current' | 'future') => {
+    if (onPatchTime) return (await onPatchTime(id, startTime, endTime, mode)) || undefined;
+    return patchScheduleTime(id, { startTime, endTime, recurrenceEditMode: mode });
+  };
+
   const handleEventChange = async (changeInfo: any) => {
-    const { event, revert, oldEvent } = changeInfo;
+    const { event, revert } = changeInfo;
     if (!canModifyEvent(event.extendedProps?.createdBy, isAdmin)) {
       revert();
       message.warning(t('calendar.noPermissionToMove', 'Bạn không có quyền di chuyển sự kiện này.'));
       return;
     }
-    const eventId = event.id;
+    if (event.id.includes('_')) {
+      // Occurrence of a recurring series: ask which occurrences the move applies to
+      pendingMoveRef.current = changeInfo;
+      setRecurrenceActionType('move');
+      setRecurrenceEditMode('current');
+      setIsRecurrenceChoiceVisible(true);
+      return;
+    }
+    await performMove(changeInfo);
+  };
+
+  const performMove = async (changeInfo: any, mode?: 'all' | 'current' | 'future') => {
+    const { event, revert, oldEvent } = changeInfo;
+    const eventId: string = event.id;
     const startIso = event.start ? event.start.toISOString() : event.startStr;
     let endIso = event.end ? event.end.toISOString() : event.endStr;
     if (!endIso && event.start) { endIso = dayjs(event.start).add(1, 'hour').toISOString(); }
     const prevStartIso = oldEvent?.start ? oldEvent.start.toISOString() : oldEvent?.startStr;
     const prevEndIso = oldEvent?.end ? oldEvent.end.toISOString() : oldEvent?.endStr;
-    const isVirtualInstance = eventId.includes('_');
-    const editMode = isVirtualInstance ? 'current' : undefined;
 
     try {
-      if (onPatchTime) {
-        await onPatchTime(eventId, startIso, endIso, editMode);
-      } else {
-        await patchScheduleTime(eventId, { startTime: startIso, endTime: endIso, recurrenceEditMode: editMode });
+      const saved = await savePatch(eventId, startIso, endIso, mode);
+
+      // Undo must target what the move produced, never replay the virtual id (that would add
+      // another exception and duplicate the occurrence):
+      //  - current: the new exception record → move it back
+      //  - all: the series' occurrence now sits at the new time → shift it back from there
+      //  - future: split series can't be merged back automatically → no undo
+      let undo: (() => Promise<unknown>) | null = null;
+      if (prevStartIso && prevEndIso) {
+        if (!mode) {
+          undo = () => savePatch(eventId, prevStartIso, prevEndIso);
+        } else if (mode === 'current' && saved?._id) {
+          undo = () => savePatch(saved._id, prevStartIso, prevEndIso);
+        } else if (mode === 'all') {
+          const seriesId = eventId.split('_')[0];
+          undo = () => savePatch(`${seriesId}_${new Date(startIso).getTime()}`, prevStartIso, prevEndIso, 'all');
+        }
       }
+
+      if (!undo) {
+        message.success(t('calendar.movedSuccess', 'Đã di chuyển lịch trình'));
+        return;
+      }
+
       const notifKey = `undo_drag_${eventId}_${Date.now()}`;
       notification.info({
         key: notifKey,
-        message: 'Đã di chuyển lịch trình',
-        description: 'Thời gian sự kiện đã được cập nhật thành công.',
+        message: t('calendar.movedSuccess', 'Đã di chuyển lịch trình'),
+        description: t('calendar.movedSuccessDesc', 'Thời gian sự kiện đã được cập nhật thành công.'),
         duration: 5,
         btn: (
           <Button type="primary" size="small" onClick={async () => {
             notification.destroy(notifKey);
-            if (prevStartIso && prevEndIso) {
-              try {
-                if (onPatchTime) { await onPatchTime(eventId, prevStartIso, prevEndIso, editMode); }
-                else { await patchScheduleTime(eventId, { startTime: prevStartIso, endTime: prevEndIso, recurrenceEditMode: editMode }); }
-                message.success('Đã hoàn tác di chuyển lịch trình!');
-              } catch { revert(); message.error('Không thể hoàn tác.'); }
-            } else { revert(); }
-          }}>Hoàn tác</Button>
+            try {
+              await undo!();
+              message.success(t('calendar.moveUndone', 'Đã hoàn tác di chuyển lịch trình!'));
+            } catch {
+              message.error(t('calendar.moveUndoFailed', 'Không thể hoàn tác.'));
+            }
+          }}>{t('calendar.undo', 'Hoàn tác')}</Button>
         ),
       });
     } catch (err: any) {
@@ -803,7 +843,14 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
         editMode={recurrenceEditMode}
         onModeChange={setRecurrenceEditMode}
         onConfirm={() => handleRecurrenceChoiceAction(recurrenceEditMode)}
-        onCancel={() => setIsRecurrenceChoiceVisible(false)}
+        onCancel={() => {
+          setIsRecurrenceChoiceVisible(false);
+          // Cancelled a drag of a recurring occurrence → put it back
+          if (pendingMoveRef.current) {
+            pendingMoveRef.current.revert();
+            pendingMoveRef.current = null;
+          }
+        }}
       />
 
       <CategoryManagementModal
