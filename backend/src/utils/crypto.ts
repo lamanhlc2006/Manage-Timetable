@@ -4,9 +4,10 @@ const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 16;
 const AUTH_TAG_LENGTH = 16;
 
+const MIN_KEY_LENGTH = 32;
+
 /**
- * Get encryption key from environment variable.
- * Returns null if not configured (tokens will be stored in plaintext as fallback).
+ * Get encryption key from environment variable, or null if not configured.
  */
 const getEncryptionKey = (): Buffer | null => {
   const key = process.env.TOKEN_ENCRYPTION_KEY;
@@ -16,13 +17,29 @@ const getEncryptionKey = (): Buffer | null => {
 };
 
 /**
+ * Called at startup (INT-02): Google sync stores OAuth tokens, so it must not run
+ * without a proper encryption key. Throws instead of silently storing plaintext.
+ */
+export const assertTokenEncryptionConfig = (): void => {
+  const key = process.env.TOKEN_ENCRYPTION_KEY;
+  if (key && key.length < MIN_KEY_LENGTH) {
+    throw new Error(`TOKEN_ENCRYPTION_KEY must be at least ${MIN_KEY_LENGTH} characters`);
+  }
+  if (process.env.GOOGLE_CLIENT_ID && !key) {
+    throw new Error('TOKEN_ENCRYPTION_KEY is required when Google Calendar sync (GOOGLE_CLIENT_ID) is enabled');
+  }
+};
+
+/**
  * Encrypt a string value using AES-256-GCM.
  * Returns the encrypted string in format: iv:authTag:encryptedData (hex encoded).
- * If encryption key is not configured, returns the original value.
+ * Throws when no key is configured — secrets are never stored in plaintext (INT-02).
  */
 export const encrypt = (text: string): string => {
   const key = getEncryptionKey();
-  if (!key) return text;
+  if (!key) {
+    throw new Error('TOKEN_ENCRYPTION_KEY is not configured; refusing to store tokens in plaintext');
+  }
 
   const iv = crypto.randomBytes(IV_LENGTH);
   const cipher = crypto.createCipheriv(ALGORITHM, key, iv);

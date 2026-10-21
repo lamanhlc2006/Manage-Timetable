@@ -6,6 +6,15 @@ import { useTranslation } from 'react-i18next';
 import { LanguageSelector } from '../components/LanguageSelector';
 import api from '../services/api';
 
+// Quick demo login: dev builds only, credentials from frontend/.env.local (AUTH-01/07).
+// `import.meta.env.DEV` is false in production builds, so this is dropped entirely.
+const DEMO_ACCOUNTS = import.meta.env.DEV && import.meta.env.VITE_DEMO_ADMIN_PASSWORD
+  ? {
+      admin: { email: 'admin@example.com', password: String(import.meta.env.VITE_DEMO_ADMIN_PASSWORD) },
+      user: { email: 'user@example.com', password: String(import.meta.env.VITE_DEMO_USER_PASSWORD || '') },
+    }
+  : null;
+
 const { TabPane } = Tabs;
 
 export const Login: React.FC = () => {
@@ -23,34 +32,13 @@ export const Login: React.FC = () => {
   }, [navigate]);
 
   const handleQuickLogin = async (role: 'admin' | 'user') => {
+    const account = DEMO_ACCOUNTS?.[role];
+    if (!account) return;
     setLoading(true);
-    const email = role === 'admin' ? 'admin@example.com' : 'user@example.com';
-    const password = role === 'admin' ? 'admin123' : 'user123';
-    const username = role === 'admin' ? 'admin' : 'user';
 
     try {
-      // 1. Call real Backend API for demo login
-      let response;
-      try {
-        response = await api.post('/auth/login', { email, password });
-      } catch (loginErr: any) {
-        // If demo user does not exist in DB yet, auto-register demo user
-        if (loginErr.response?.status === 401 || loginErr.response?.status === 400) {
-          try {
-            await api.post('/auth/register', {
-              username,
-              email,
-              password,
-              role,
-            });
-            response = await api.post('/auth/login', { email, password });
-          } catch (regErr) {
-            throw loginErr;
-          }
-        } else {
-          throw loginErr;
-        }
-      }
+      // Demo accounts are created by the backend seed (SEED=true), never from here
+      const response = await api.post('/auth/login', account);
 
       localStorage.setItem('user', JSON.stringify(response.data));
       localStorage.setItem('offlineMode', 'false');
@@ -59,7 +47,9 @@ export const Login: React.FC = () => {
     } catch (error: any) {
       console.error('Quick login failed:', error);
       let msg = 'Không thể kết nối đến máy chủ backend (Port 5000) hoặc MongoDB. Vui lòng đảm bảo backend đang chạy!';
-      if (error.response?.data?.message) {
+      if (error.response?.status === 401 || error.response?.status === 400) {
+        msg = 'Chưa có tài khoản demo. Bật SEED=true và đặt SEED_*_PASSWORD ở backend, mật khẩu trùng VITE_DEMO_*_PASSWORD.';
+      } else if (error.response?.data?.message) {
         msg = error.response.data.message;
       }
       message.error(msg);
@@ -269,42 +259,46 @@ export const Login: React.FC = () => {
           </TabPane>
         </Tabs>
 
-        <Divider style={{ margin: '16px 0', borderColor: '#f0f0f0' }}>
-          <span style={{ color: '#8c8c8c', fontSize: '13px', fontWeight: 'normal' }}>
-            Hoặc Trải nghiệm nhanh (Demo)
-          </span>
-        </Divider>
+        {DEMO_ACCOUNTS && (
+          <>
+            <Divider style={{ margin: '16px 0', borderColor: '#f0f0f0' }}>
+              <span style={{ color: '#8c8c8c', fontSize: '13px', fontWeight: 'normal' }}>
+                Hoặc Trải nghiệm nhanh (Demo)
+              </span>
+            </Divider>
 
-        <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
-          <Button
-            onClick={() => handleQuickLogin('admin')}
-            style={{
-              flex: 1,
-              borderRadius: '6px',
-              borderColor: '#ffccc7',
-              color: '#ff4d4f',
-              backgroundColor: '#fff1f0',
-              fontWeight: 500,
-              height: '40px'
-            }}
-          >
-            Quyền Admin (Tạo/Sửa)
-          </Button>
-          <Button
-            onClick={() => handleQuickLogin('user')}
-            style={{
-              flex: 1,
-              borderRadius: '6px',
-              borderColor: '#adc6ff',
-              color: '#2f54eb',
-              backgroundColor: '#f0f5ff',
-              fontWeight: 500,
-              height: '40px'
-            }}
-          >
-            Quyền User (Xem)
-          </Button>
-        </div>
+            <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+              <Button
+                onClick={() => handleQuickLogin('admin')}
+                style={{
+                  flex: 1,
+                  borderRadius: '6px',
+                  borderColor: '#ffccc7',
+                  color: '#ff4d4f',
+                  backgroundColor: '#fff1f0',
+                  fontWeight: 500,
+                  height: '40px'
+                }}
+              >
+                Quyền Admin (Tạo/Sửa)
+              </Button>
+              <Button
+                onClick={() => handleQuickLogin('user')}
+                style={{
+                  flex: 1,
+                  borderRadius: '6px',
+                  borderColor: '#adc6ff',
+                  color: '#2f54eb',
+                  backgroundColor: '#f0f5ff',
+                  fontWeight: 500,
+                  height: '40px'
+                }}
+              >
+                Quyền User (Xem)
+              </Button>
+            </div>
+          </>
+        )}
       </Card>
     </div>
   );

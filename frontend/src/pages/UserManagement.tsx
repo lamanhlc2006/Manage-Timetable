@@ -10,6 +10,7 @@ import {
   message,
   Space,
   Tooltip,
+  Modal,
 } from 'antd';
 import {
   SearchOutlined,
@@ -142,7 +143,11 @@ export const UserManagement: React.FC = () => {
     try {
       setLoading(true);
       const res = await resetPassword(record._id);
-      message.success(res.message || `Đã reset mật khẩu của ${record.username} thành mặc định "user123"!`);
+      // The temporary password is random and shown only once — keep it on screen until dismissed
+      Modal.success({
+        title: `Đã đặt lại mật khẩu cho ${record.username}`,
+        content: res.message,
+      });
     } catch (err: any) {
       console.error(err);
       message.error(err.response?.data?.message || err.message || 'Lỗi đặt lại mật khẩu.');
@@ -290,7 +295,7 @@ export const UserManagement: React.FC = () => {
             </Popconfirm>
 
             <Popconfirm
-              title={`Bạn có chắc muốn đặt lại mật khẩu cho ${record.username} thành mặc định ("user123")?`}
+              title={`Đặt lại mật khẩu cho ${record.username}? Hệ thống sẽ tạo mật khẩu tạm thời ngẫu nhiên.`}
               onConfirm={() => handleResetPassword(record)}
               disabled={isSelf}
               okText="Đồng ý"

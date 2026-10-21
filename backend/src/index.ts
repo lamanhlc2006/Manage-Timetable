@@ -9,6 +9,10 @@ import { createApp } from './app';
 import { initSocket } from './config/socket';
 import { startReminderCron } from './services/reminderCron';
 import { seedTemplates } from './seeds/templateSeeds';
+import { assertTokenEncryptionConfig } from './utils/crypto';
+
+// Refuse to start with a config that would store Google tokens in plaintext
+assertTokenEncryptionConfig();
 
 // Connect to Database
 connectDB().then(async () => {
