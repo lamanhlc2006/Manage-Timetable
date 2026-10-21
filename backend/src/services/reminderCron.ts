@@ -189,8 +189,8 @@ export const runReminderTick = async (now: Date = new Date()): Promise<number> =
 export const startReminderCron = () => {
   let isRunning = false;
 
-  // Run every minute: '* * * * *'
-  cron.schedule('* * * * *', async () => {
+  // Run every minute: '* * * * *'. Returns the task so shutdown can stop it.
+  return cron.schedule('* * * * *', async () => {
     if (isRunning) {
       console.warn('⚠️ Reminder cron: previous run still in progress, skipping this tick');
       return;

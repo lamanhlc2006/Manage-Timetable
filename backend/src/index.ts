@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import http from 'http';
+import mongoose from 'mongoose';
 
 // Load environment variables immediately
 dotenv.config();
@@ -11,15 +12,13 @@ import { startReminderCron } from './services/reminderCron';
 import { seedTemplates } from './seeds/templateSeeds';
 import { assertTokenEncryptionConfig } from './utils/crypto';
 
+// Never let a stray promise kill the process silently (OPS-10)
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled promise rejection:', reason);
+});
+
 // Refuse to start with a config that would store Google tokens in plaintext
 assertTokenEncryptionConfig();
-
-// Connect to Database
-connectDB().then(async () => {
-  // Start Reminder Background Cron Job once the DB (and ReminderLog unique index) is ready
-  startReminderCron();
-  await seedTemplates();
-});
 
 // Create Express app
 const app = createApp();
@@ -28,7 +27,7 @@ const app = createApp();
 const server = http.createServer(app);
 
 // Initialize Socket.IO
-initSocket(server);
+const io = initSocket(server);
 
 // Port configuration
 const PORT = process.env.PORT || 5000;
@@ -36,3 +35,41 @@ const PORT = process.env.PORT || 5000;
 server.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });
+
+let reminderTask: ReturnType<typeof startReminderCron> | null = null;
+
+// Background work only starts once the DB is really there (until then /api answers 503)
+const startBackgroundWork = async () => {
+  try {
+    await connectDB();
+  } catch {
+    console.error('Giving up on MongoDB, shutting down.');
+    process.exit(1);
+  }
+  // Reminder cron needs the DB (and the ReminderLog unique index)
+  reminderTask = startReminderCron();
+  await seedTemplates();
+};
+startBackgroundWork().catch((err) => console.error('Startup error:', err));
+
+// Graceful shutdown (OPS-15): stop taking work, then close connections
+let shuttingDown = false;
+const shutdown = async (signal: string) => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`${signal} received, shutting down...`);
+  const forceExit = setTimeout(() => process.exit(1), 10000);
+  forceExit.unref();
+  try {
+    reminderTask?.stop();
+    io.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await mongoose.disconnect();
+    process.exit(0);
+  } catch (err) {
+    console.error('Error during shutdown:', err);
+    process.exit(1);
+  }
+};
+process.on('SIGTERM', () => void shutdown('SIGTERM'));
+process.on('SIGINT', () => void shutdown('SIGINT'));

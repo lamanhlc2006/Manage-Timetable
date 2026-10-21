@@ -43,6 +43,12 @@ export const createApp = () => {
   app.use(express.json());
   app.use(cookieParser());
 
+  // Health check for load balancers / uptime monitors (OPS-15); 503 until MongoDB is connected
+  app.get('/api/health', (_req, res) => {
+    const dbUp = mongoose.connection.readyState === 1;
+    res.status(dbUp ? 200 : 503).json({ status: dbUp ? 'ok' : 'degraded', db: dbUp ? 'up' : 'down' });
+  });
+
   // Database connectivity check
   app.use('/api', (req, res, next) => {
     if (mongoose.connection.readyState !== 1) {
