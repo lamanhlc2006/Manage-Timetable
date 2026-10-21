@@ -21,7 +21,10 @@
     "offline": "Đang ngoại tuyến",
     "online": "Đã kết nối",
     "on": "Bật",
-    "off": "Tắt"
+    "off": "Tắt",
+    "no": "Không",
+    "understood": "Đã hiểu",
+    "yes": "Có"
   },
   "nav": {
     "timetable": "Thời gian biểu",
@@ -45,7 +48,11 @@
     "deleteNotification": "Xóa thông báo",
     "read": "Đã đọc",
     "webPushOn": "Bật",
-    "webPushOff": "Tắt"
+    "webPushOff": "Tắt",
+    "language": "Ngôn ngữ",
+    "reminder": "⏰ Nhắc nhở",
+    "theme": "Giao diện",
+    "viewDetails": "Xem chi tiết"
   },
   "auth": {
     "login": "Đăng nhập",
@@ -240,7 +247,18 @@
     "statusCompleted": "Đã hoàn thành",
     "markCompleted": "Đánh dấu hoàn thành",
     "markPending": "Đánh dấu chưa hoàn thành",
-    "statusLabel": "Trạng thái:"
+    "statusLabel": "Trạng thái:",
+    "categoryLabel": "Danh mục",
+    "conflictBlockedHint": "Vui lòng chọn khung giờ khác để tránh trùng lịch.",
+    "deleteConfirm": "Bạn có chắc chắn muốn xóa?",
+    "quickAddHelp": "Sự kiện mới sẽ dùng danh mục \"{{category}}\" và mức ưu tiên {{priority}}. Bạn có thể chỉnh chi tiết sau.",
+    "quickAddInputPlaceholder": "Tên sự kiện (VD: Học Toán)",
+    "reminderCustom": "Tuỳ chỉnh...",
+    "reminderCustomHint": "Tối đa 1440 phút (= 1 ngày)",
+    "reminderCustomInput": "Nhắc trước (phút)",
+    "reminderMinutesUnit": "phút",
+    "tagInvalidChars": "Thẻ không được chứa ký tự đặc biệt",
+    "viewEventTitle": "Chi tiết sự kiện"
   },
   "pomodoro": {
     "title": "Pomodoro Focus Timer",
@@ -293,7 +311,13 @@
     "noData": "Không có dữ liệu trong khoảng thời gian này",
     "completionRate": "Tỷ lệ hoàn thành",
     "completedHoursWeekly": "Tổng Giờ Hoàn Thành Theo Tuần (Theo Thứ)",
-    "completedEvents": "Sự kiện đã hoàn thành"
+    "completedEvents": "Sự kiện đã hoàn thành",
+    "advancedTitle": "Phân tích nâng cao",
+    "busyHeatmap": "Biểu đồ nhiệt hoạt động (Thứ × Giờ)",
+    "categoryByWeek": "Phân bổ giờ theo danh mục (tuần)",
+    "completionKPI": "Tỷ lệ hoàn thành",
+    "completionKPIDesc": "Sự kiện hoàn thành / Tổng số sự kiện",
+    "weeklyTrend": "Xu hướng giờ làm việc"
   },
   "settings": {
     "title": "Cài Đặt Hệ Thống",
@@ -323,7 +347,26 @@
     "deleteTagSuccess": "Đã xóa thẻ tag!",
     "bufferTimeLabel": "Thời gian nghỉ giữa các sự kiện",
     "bufferTimeTooltip": "Khoảng cách tối thiểu (phút) giữa 2 sự kiện liên tiếp. Nếu > 0, hệ thống sẽ cảnh báo khi tạo sự kiện quá sát nhau.",
-    "minutes": "phút"
+    "minutes": "phút",
+    "calendarFeedDesc": "Tạo link để đăng ký lịch trình vào Google Calendar, Apple Calendar hoặc Outlook. Lịch sẽ tự động cập nhật.",
+    "calendarFeedTitle": "Đăng ký lịch (webcal)",
+    "categoryCreated": "Đã thêm danh mục mới",
+    "categoryDeleted": "Đã xóa danh mục",
+    "categoryUpdated": "Đã cập nhật danh mục",
+    "editCategory": "Chỉnh sửa danh mục",
+    "emailNotifDesc": "Nhận email nhắc nhở trước khi sự kiện diễn ra. Yêu cầu server cấu hình SMTP.",
+    "emailNotifTitle": "Thông báo qua Email",
+    "enableEmailNotif": "Bật thông báo email",
+    "feedCopied": "Đã sao chép link!",
+    "feedGenerated": "Đã tạo link đăng ký lịch!",
+    "feedHowTo": "Cách dùng",
+    "feedRevoked": "Đã thu hồi link",
+    "generateFeed": "Tạo link đăng ký lịch",
+    "notifEmailHint": "Để trống sẽ gửi đến email đăng ký tài khoản của bạn.",
+    "notifEmailLabel": "Email nhận thông báo",
+    "notifEmailPlaceholder": "Để trống sẽ dùng email tài khoản",
+    "notificationsTab": "Thông báo",
+    "revokeFeed": "Thu hồi link"
   },
   "userMgmt": {
     "title": "Quản Lý Người Dùng (Admin)",
@@ -346,5 +389,62 @@
     "subtitle": "Dưới đây là các lịch trình của bạn dự kiến sẽ diễn ra trong vòng 24 giờ tiếp theo:",
     "empty": "Không có sự kiện nào trong 24 giờ tới",
     "understandBtn": "Đã hiểu"
+  },
+  "group": {
+    "add": "Thêm",
+    "addMember": "Thêm thành viên",
+    "create": "Tạo nhóm",
+    "created": "Đã tạo nhóm",
+    "deleteConfirm": "Xoá nhóm này?",
+    "deleted": "Đã xoá nhóm",
+    "descPlaceholder": "Mô tả ngắn về nhóm (tuỳ chọn)",
+    "description": "Mô tả",
+    "edit": "Sửa nhóm",
+    "empty": "Chưa có nhóm nào",
+    "manageMembers": "Quản lý thành viên",
+    "memberAdded": "Đã thêm thành viên",
+    "memberRemoved": "Đã xoá thành viên",
+    "members": "Thành viên",
+    "name": "Tên nhóm",
+    "namePlaceholder": "VD: Nhóm học tập",
+    "nameRequired": "Vui lòng nhập tên nhóm",
+    "noMembers": "Chưa có thành viên",
+    "personalCalendar": "Lịch cá nhân",
+    "removeMemberConfirm": "Xoá thành viên?",
+    "role": "Quyền",
+    "roleChanged": "Đã đổi quyền",
+    "title": "Nhóm cộng tác",
+    "updated": "Đã cập nhật nhóm",
+    "username": "Tên người dùng",
+    "usernamePlaceholder": "Nhập username",
+    "viewCalendar": "Xem lịch"
+  },
+  "share": {
+    "copied": "Đã sao chép link!",
+    "createButton": "Tạo link chia sẻ",
+    "createNew": "Tạo link mới",
+    "created": "Đã tạo link chia sẻ!",
+    "deleteConfirm": "Xoá link này?",
+    "deleted": "Đã xoá link",
+    "expires": "Hết hạn",
+    "expiresInLabel": "Hết hạn sau (giờ)",
+    "label": "Tên",
+    "labelPlaceholder": "Tên link (tuỳ chọn)",
+    "myLinks": "Link đã tạo",
+    "noLinks": "Chưa có link chia sẻ nào",
+    "passwordPlaceholder": "Nhập mật khẩu",
+    "shareButton": "Chia sẻ",
+    "title": "Chia sẻ lịch",
+    "usePassword": "Bảo vệ bằng mật khẩu"
+  },
+  "template": {
+    "apply": "Áp dụng mẫu",
+    "button": "Templates",
+    "deleteConfirm": "Xoá mẫu này?",
+    "deleted": "Đã xoá template",
+    "empty": "Chưa có mẫu nào",
+    "selectDate": "Vui lòng chọn ngày bắt đầu",
+    "startDate": "Ngày bắt đầu",
+    "title": "Mẫu lịch trình"
   }
 }

@@ -21,7 +21,10 @@
     "offline": "Offline",
     "online": "Connected",
     "on": "On",
-    "off": "Off"
+    "off": "Off",
+    "no": "No",
+    "understood": "Got it",
+    "yes": "Yes"
   },
   "nav": {
     "timetable": "Timetable",
@@ -45,7 +48,11 @@
     "deleteNotification": "Delete notification",
     "read": "Read",
     "webPushOn": "On",
-    "webPushOff": "Off"
+    "webPushOff": "Off",
+    "language": "Language",
+    "reminder": "⏰ Reminder",
+    "theme": "Theme",
+    "viewDetails": "View details"
   },
   "auth": {
     "login": "Sign In",
@@ -240,7 +247,18 @@
     "statusCompleted": "Completed",
     "markCompleted": "Mark as Completed",
     "markPending": "Mark as Pending",
-    "statusLabel": "Status:"
+    "statusLabel": "Status:",
+    "categoryLabel": "Category",
+    "conflictBlockedHint": "Please pick another time slot to avoid the overlap.",
+    "deleteConfirm": "Are you sure you want to delete this?",
+    "quickAddHelp": "The new event uses the \"{{category}}\" category and {{priority}} priority. You can edit the details later.",
+    "quickAddInputPlaceholder": "Event title (e.g. Math class)",
+    "reminderCustom": "Custom...",
+    "reminderCustomHint": "Up to 1440 minutes (= 1 day)",
+    "reminderCustomInput": "Remind before (minutes)",
+    "reminderMinutesUnit": "min",
+    "tagInvalidChars": "Tags cannot contain special characters",
+    "viewEventTitle": "Event details"
   },
   "pomodoro": {
     "title": "Pomodoro Focus Timer",
@@ -293,7 +311,13 @@
     "noData": "No data available in this period",
     "completionRate": "Completion Rate",
     "completedHoursWeekly": "Completed Hours by Day of Week",
-    "completedEvents": "Completed Events"
+    "completedEvents": "Completed Events",
+    "advancedTitle": "Advanced analytics",
+    "busyHeatmap": "Activity heatmap (day × hour)",
+    "categoryByWeek": "Hours by category (weekly)",
+    "completionKPI": "Completion rate",
+    "completionKPIDesc": "Completed events / total events",
+    "weeklyTrend": "Working hours trend"
   },
   "settings": {
     "title": "System Settings",
@@ -323,7 +347,26 @@
     "deleteTagSuccess": "Tag deleted!",
     "bufferTimeLabel": "Rest time between events",
     "bufferTimeTooltip": "Minimum gap (minutes) between 2 consecutive events. If > 0, the system warns when creating events too close together.",
-    "minutes": "minutes"
+    "minutes": "minutes",
+    "calendarFeedDesc": "Create a link to subscribe to your schedule in Google Calendar, Apple Calendar or Outlook. It updates automatically.",
+    "calendarFeedTitle": "Calendar subscription (webcal)",
+    "categoryCreated": "Category added",
+    "categoryDeleted": "Category deleted",
+    "categoryUpdated": "Category updated",
+    "editCategory": "Edit category",
+    "emailNotifDesc": "Get reminder emails before your events start. Requires SMTP to be configured on the server.",
+    "emailNotifTitle": "Email notifications",
+    "enableEmailNotif": "Enable email notifications",
+    "feedCopied": "Link copied!",
+    "feedGenerated": "Subscription link created!",
+    "feedHowTo": "How to use",
+    "feedRevoked": "Link revoked",
+    "generateFeed": "Create subscription link",
+    "notifEmailHint": "Leave empty to use your account email.",
+    "notifEmailLabel": "Notification email",
+    "notifEmailPlaceholder": "Leave empty to use your account email",
+    "notificationsTab": "Notifications",
+    "revokeFeed": "Revoke link"
   },
   "userMgmt": {
     "title": "User Management (Admin)",
@@ -346,5 +389,62 @@
     "subtitle": "Here are your events scheduled for the next 24 hours:",
     "empty": "No upcoming events in the next 24 hours",
     "understandBtn": "Got it"
+  },
+  "group": {
+    "add": "Add",
+    "addMember": "Add member",
+    "create": "Create group",
+    "created": "Group created",
+    "deleteConfirm": "Delete this group?",
+    "deleted": "Group deleted",
+    "descPlaceholder": "Short description of the group (optional)",
+    "description": "Description",
+    "edit": "Edit group",
+    "empty": "No groups yet",
+    "manageMembers": "Manage members",
+    "memberAdded": "Member added",
+    "memberRemoved": "Member removed",
+    "members": "Members",
+    "name": "Group name",
+    "namePlaceholder": "e.g. Study group",
+    "nameRequired": "Please enter a group name",
+    "noMembers": "No members yet",
+    "personalCalendar": "Personal calendar",
+    "removeMemberConfirm": "Remove this member?",
+    "role": "Role",
+    "roleChanged": "Role updated",
+    "title": "Groups",
+    "updated": "Group updated",
+    "username": "Username",
+    "usernamePlaceholder": "Enter a username",
+    "viewCalendar": "View calendar"
+  },
+  "share": {
+    "copied": "Link copied!",
+    "createButton": "Create share link",
+    "createNew": "New link",
+    "created": "Share link created!",
+    "deleteConfirm": "Delete this link?",
+    "deleted": "Link deleted",
+    "expires": "Expires",
+    "expiresInLabel": "Expires after (hours)",
+    "label": "Name",
+    "labelPlaceholder": "Link name (optional)",
+    "myLinks": "Your links",
+    "noLinks": "No share links yet",
+    "passwordPlaceholder": "Enter a password",
+    "shareButton": "Share",
+    "title": "Share calendar",
+    "usePassword": "Protect with a password"
+  },
+  "template": {
+    "apply": "Apply template",
+    "button": "Templates",
+    "deleteConfirm": "Delete this template?",
+    "deleted": "Template deleted",
+    "empty": "No templates yet",
+    "selectDate": "Please choose a start date",
+    "startDate": "Start date",
+    "title": "Schedule templates"
   }
 }

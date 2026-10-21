@@ -80,12 +80,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={{ fontSize: '12px', color: '#595959' }}>{t('nav.language') || 'Ngôn ngữ'}:</Text>
+          <Text style={{ fontSize: '12px', color: '#595959' }}>{t('nav.language')}:</Text>
           <LanguageSelector size="small" />
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={{ fontSize: '12px', color: '#595959' }}>{t('nav.theme') || 'Giao diện'}:</Text>
+          <Text style={{ fontSize: '12px', color: '#595959' }}>{t('nav.theme')}:</Text>
           <Button type="text" size="small" onClick={toggleTheme}
             icon={theme === 'dark' ? <SunOutlined style={{ color: '#faad14' }} /> : <MoonOutlined style={{ color: '#555' }} />}
             style={{ fontSize: '12px' }}

@@ -49,10 +49,10 @@ export const CategoryManagementModal: React.FC<CategoryManagementModalProps> = (
     try {
       if (editingCatId) {
         await updateCategory(editingCatId, { name: newCatName.trim(), color: newCatColor, icon: newCatIcon });
-        message.success(t('settings.categoryUpdated') || 'Đã cập nhật danh mục');
+        message.success(t('settings.categoryUpdated'));
       } else {
         await createCategory({ name: newCatName.trim(), color: newCatColor, icon: newCatIcon });
-        message.success(t('settings.categoryCreated') || 'Đã thêm danh mục mới');
+        message.success(t('settings.categoryCreated'));
       }
       handleCancelEdit();
       onCategoryChange();
@@ -64,7 +64,7 @@ export const CategoryManagementModal: React.FC<CategoryManagementModalProps> = (
   const handleDelete = async (id: string) => {
     try {
       await deleteCategory(id);
-      message.success(t('settings.categoryDeleted') || 'Đã xóa danh mục');
+      message.success(t('settings.categoryDeleted'));
       onCategoryChange();
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Lỗi khi xóa danh mục');
@@ -84,7 +84,7 @@ export const CategoryManagementModal: React.FC<CategoryManagementModalProps> = (
     >
       <div style={{ marginBottom: '20px', padding: '12px', background: '#fafafa', borderRadius: '8px', border: '1px solid #f0f0f0' }}>
         <div style={{ fontSize: '13px', fontWeight: 600, marginBottom: '8px', color: '#595959' }}>
-          {editingCatId ? t('settings.editCategory') || 'Chỉnh sửa danh mục' : t('settings.addCategory')}
+          {editingCatId ? t('settings.editCategory') : t('settings.addCategory')}
         </div>
         <Space wrap size="small">
           <Input

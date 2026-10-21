@@ -837,7 +837,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
         />
       ) : (
       <div style={{ background: '#ffffff', padding: '16px', borderRadius: '12px', border: '1px solid #f0f0f0', position: 'relative', minHeight: '650px' }}>
-        <Spin spinning={loading} tip={t('common.loading') || 'Đang tải...'}>
+        <Spin spinning={loading} tip={t('common.loading')}>
           <FullCalendar
             ref={calendarRef}
             plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin, listPlugin]}
