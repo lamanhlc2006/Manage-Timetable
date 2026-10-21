@@ -1,5 +1,5 @@
 import { Response } from 'express';
-import ical, { ICalCalendarMethod } from 'ical-generator';
+import { buildIcsCalendar } from '../utils/icsExport';
 import { Schedule } from '../models/Schedule';
 import { Notification } from '../models/Notification';
 import { User } from '../models/User';
@@ -886,30 +886,16 @@ export const exportIcs = async (req: AuthRequest, res: Response): Promise<void> 
       return;
     }
 
-    const schedules = await Schedule.find({ createdBy: req.user._id });
-
-    const calendar = ical({
-      name: 'Lịch trình cá nhân - Timetable Management',
-      method: ICalCalendarMethod.PUBLISH,
-    });
-
-    schedules.forEach((sch) => {
-      calendar.createEvent({
-        id: sch._id.toString(),
-        start: sch.startTime,
-        end: sch.endTime,
-        summary: sch.title,
-        description: sch.description ? `${sch.description}\nDanh mục: ${sch.category || 'N/A'}` : `Danh mục: ${sch.category || 'N/A'}`,
-        location: sch.category || '',
-      });
-    });
+    const schedules = await Schedule.find({ createdBy: req.user._id }).lean();
+    // Recurring series keep their RRULE/EXDATE (INT-03)
+    const ics = buildIcsCalendar(schedules, { name: 'Lịch trình cá nhân - Timetable Management' });
 
     res.writeHead(200, {
       'Content-Type': 'text/calendar; charset=utf-8',
       'Content-Disposition': 'attachment; filename="timetable.ics"',
     });
 
-    res.end(calendar.toString());
+    res.end(ics);
   } catch (error: any) {
     handleControllerError(res, error, 'Export ICS error');
   }
@@ -934,27 +920,11 @@ export const getCalendarFeed = async (req: any, res: any): Promise<void> => {
       return;
     }
 
-    const schedules = await Schedule.find({ createdBy: user._id });
-
-    const calendar = ical({
+    const schedules = await Schedule.find({ createdBy: user._id }).lean();
+    const ics = buildIcsCalendar(schedules, {
       name: `${user.username} — Timetable`,
-      method: ICalCalendarMethod.PUBLISH,
       prodId: { company: 'ManageTimetable', product: 'CalendarFeed' },
       ttl: 3600, // clients should refresh every hour
-    });
-
-    schedules.forEach((sch) => {
-      const ev = calendar.createEvent({
-        id: sch._id.toString(),
-        start: sch.startTime,
-        end: sch.endTime,
-        summary: sch.title,
-        description: sch.description || '',
-        location: sch.category || '',
-      });
-      if ((sch as any).isAllDay) {
-        ev.allDay(true);
-      }
     });
 
     res.writeHead(200, {
@@ -962,7 +932,7 @@ export const getCalendarFeed = async (req: any, res: any): Promise<void> => {
       'Content-Disposition': 'inline; filename="feed.ics"',
       'Cache-Control': 'no-cache, no-store, must-revalidate',
     });
-    res.end(calendar.toString());
+    res.end(ics);
   } catch (error: any) {
     console.error('Calendar feed error:', error);
     res.status(500).json({ message: 'Internal server error' });
