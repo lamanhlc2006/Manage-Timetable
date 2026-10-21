@@ -140,5 +140,13 @@ ScheduleSchema.index({ priority: 1 });
 ScheduleSchema.index({ startTime: 1, endTime: 1 });
 ScheduleSchema.index({ title: 'text', description: 'text' });
 ScheduleSchema.index({ group: 1 });
+// CAL-26: every listing/search/conflict query filters by owner + time range
+ScheduleSchema.index({ createdBy: 1, startTime: 1 });
+// Exceptions / split series are looked up (and cascaded) by their parent
+ScheduleSchema.index({ parentEvent: 1 }, { partialFilterExpression: { parentEvent: { $exists: true } } });
+// Google sync matches remote events per user
+ScheduleSchema.index({ createdBy: 1, googleEventId: 1 }, { partialFilterExpression: { googleEventId: { $exists: true } } });
+// Reminder cron (every minute): pending events by start time
+ScheduleSchema.index({ status: 1, startTime: 1 });
 
 export const Schedule = model<ISchedule>('Schedule', ScheduleSchema);
