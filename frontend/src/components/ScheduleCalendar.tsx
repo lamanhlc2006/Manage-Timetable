@@ -41,6 +41,7 @@ import { canModifyEvent } from '../utils/permissions';
 import { QuickAddModal } from './QuickAddModal';
 import { RecurrenceChoiceModal } from './RecurrenceChoiceModal';
 import { ShortcutsHelpModal } from './ShortcutsHelpModal';
+import { toStoredRange, StoredRange } from '../utils/calendarRange';
 
 interface ScheduleCalendarProps {
   schedules: ScheduleEvent[];
@@ -49,7 +50,7 @@ interface ScheduleCalendarProps {
   onCreate: (data: CreateScheduleInput & { force?: boolean }) => Promise<void>;
   onUpdate: (id: string, data: Partial<CreateScheduleInput> & { force?: boolean; recurrenceEditMode?: 'all' | 'current' | 'future'; instanceDate?: string }) => Promise<void>;
   onDelete: (id: string, deleteMode?: 'all' | 'current' | 'future') => Promise<void>;
-  onPatchTime?: (id: string, startTime: string, endTime: string, recurrenceEditMode?: 'all' | 'current' | 'future') => Promise<ScheduleEvent | void>;
+  onPatchTime?: (id: string, startTime: string, endTime: string, recurrenceEditMode?: 'all' | 'current' | 'future', isAllDay?: boolean) => Promise<ScheduleEvent | void>;
   onFilterChange: (filters: {
     keyword?: string;
     categories?: string[];
@@ -192,18 +193,41 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
   }, { enableOnFormTags: false });
 
   // --- New shortcuts (Task 2.4) ---
+  // Once every event dialog is closed (after save, delete or cancel) forget the selection,
+  // so Enter can't reopen a stale or already-deleted event (CAL-07)
+  useEffect(() => {
+    if (!isModalVisible && !isRecurrenceChoiceVisible) setSelectedEvent(null);
+  }, [isModalVisible, isRecurrenceChoiceVisible]);
+
+  // Shortcuts act only on an event the user may change (CAL-07)
+  const canChangeSelected = () =>
+    !readOnly && !!selectedEvent && canModifyEvent(selectedEvent.createdBy, isAdmin || canEditGroupEvents);
+
   useHotkeys('e', (e) => {
     e.preventDefault();
-    if (selectedEvent && isModalVisible && modalMode === 'view') {
+    if (selectedEvent && isModalVisible && modalMode === 'view' && canChangeSelected()) {
       handleEditInitiate();
     }
   }, { enableOnFormTags: false });
 
   useHotkeys('delete, backspace', (e) => {
     e.preventDefault();
-    if (selectedEvent && isModalVisible && modalMode === 'view') {
-      handleDeleteInitiate();
+    if (!selectedEvent || !isModalVisible || modalMode !== 'view' || !canChangeSelected()) return;
+    // The delete button asks first (Popconfirm); the shortcut must too
+    const isRecurringEvent =
+      selectedEvent._id.includes('_') || (selectedEvent.recurrence && selectedEvent.recurrence.type !== 'none');
+    if (isRecurringEvent) {
+      handleDeleteInitiate(); // opens the "which occurrences?" dialog
+      return;
     }
+    Modal.confirm({
+      title: t('calendar.confirmDeleteTitle', 'Xoá sự kiện này?'),
+      content: selectedEvent.title,
+      okText: t('common.delete'),
+      okButtonProps: { danger: true },
+      cancelText: t('common.cancel'),
+      onOk: () => handleDeleteAction('all'),
+    });
   }, { enableOnFormTags: false });
 
   useHotkeys('enter', (e) => {
@@ -457,6 +481,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
     const isRecurring = selectedEvent.recurrence && selectedEvent.recurrence.type !== 'none';
     if (isVirtual || isRecurring) {
       setRecurrenceActionType('edit');
+      setRecurrenceEditMode('current');
       setIsRecurrenceChoiceVisible(true);
     } else {
       handleSwitchToEdit('all');
@@ -469,6 +494,8 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
     const isRecurring = selectedEvent.recurrence && selectedEvent.recurrence.type !== 'none';
     if (isVirtual || isRecurring) {
       setRecurrenceActionType('delete');
+      // Start on the narrowest scope, never on a leftover "whole series"
+      setRecurrenceEditMode('current');
       setIsRecurrenceChoiceVisible(true);
     } else {
       handleDeleteAction('all');
@@ -536,11 +563,14 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
   const handleEventClick = (clickInfo: any) => {
     const extended = clickInfo.event.extendedProps;
     const rawTitle = clickInfo.event.title;
+    // endStr is empty for one-day all-day events → "Invalid Date"; derive a real range (CAL-04)
+    const range = toStoredRange(clickInfo.event);
     const schedule: ScheduleEvent = {
       _id: clickInfo.event.id,
       title: rawTitle.startsWith('✅ ') ? rawTitle.slice(2).trim() : rawTitle,
-      startTime: clickInfo.event.startStr,
-      endTime: clickInfo.event.endStr,
+      startTime: range.startTime,
+      endTime: range.endTime,
+      isAllDay: range.isAllDay,
       color: extended.color,
       description: extended.description,
       category: extended.category,
@@ -595,9 +625,10 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
     }
   };
 
-  const savePatch = async (id: string, startTime: string, endTime: string, mode?: 'all' | 'current' | 'future') => {
-    if (onPatchTime) return (await onPatchTime(id, startTime, endTime, mode)) || undefined;
-    return patchScheduleTime(id, { startTime, endTime, recurrenceEditMode: mode });
+  const savePatch = async (id: string, range: StoredRange, mode?: 'all' | 'current' | 'future') => {
+    const { startTime, endTime, isAllDay } = range;
+    if (onPatchTime) return (await onPatchTime(id, startTime, endTime, mode, isAllDay)) || undefined;
+    return patchScheduleTime(id, { startTime, endTime, isAllDay, recurrenceEditMode: mode });
   };
 
   const handleEventChange = async (changeInfo: any) => {
@@ -621,14 +652,13 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
   const performMove = async (changeInfo: any, mode?: 'all' | 'current' | 'future') => {
     const { event, revert, oldEvent } = changeInfo;
     const eventId: string = event.id;
-    const startIso = event.start ? event.start.toISOString() : event.startStr;
-    let endIso = event.end ? event.end.toISOString() : event.endStr;
-    if (!endIso && event.start) { endIso = dayjs(event.start).add(1, 'hour').toISOString(); }
-    const prevStartIso = oldEvent?.start ? oldEvent.start.toISOString() : oldEvent?.startStr;
-    const prevEndIso = oldEvent?.end ? oldEvent.end.toISOString() : oldEvent?.endStr;
+    // Dragging between the all-day row and the time grid switches isAllDay (CAL-04)
+    const next = toStoredRange(event);
+    const prev = oldEvent ? toStoredRange(oldEvent) : null;
+    const startIso = next.startTime;
 
     try {
-      const saved = await savePatch(eventId, startIso, endIso, mode);
+      const saved = await savePatch(eventId, next, mode);
 
       // Undo must target what the move produced, never replay the virtual id (that would add
       // another exception and duplicate the occurrence):
@@ -636,14 +666,14 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
       //  - all: the series' occurrence now sits at the new time → shift it back from there
       //  - future: split series can't be merged back automatically → no undo
       let undo: (() => Promise<unknown>) | null = null;
-      if (prevStartIso && prevEndIso) {
+      if (prev) {
         if (!mode) {
-          undo = () => savePatch(eventId, prevStartIso, prevEndIso);
+          undo = () => savePatch(eventId, prev);
         } else if (mode === 'current' && saved?._id) {
-          undo = () => savePatch(saved._id, prevStartIso, prevEndIso);
+          undo = () => savePatch(saved._id, prev);
         } else if (mode === 'all') {
           const seriesId = eventId.split('_')[0];
-          undo = () => savePatch(`${seriesId}_${new Date(startIso).getTime()}`, prevStartIso, prevEndIso, 'all');
+          undo = () => savePatch(`${seriesId}_${new Date(startIso).getTime()}`, prev, 'all');
         }
       }
 

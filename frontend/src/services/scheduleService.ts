@@ -189,7 +189,7 @@ export const updateSchedule = async (
 
 export const patchScheduleTime = async (
   id: string,
-  data: { startTime: string; endTime: string; force?: boolean; recurrenceEditMode?: 'all' | 'current' | 'future' }
+  data: { startTime: string; endTime: string; isAllDay?: boolean; force?: boolean; recurrenceEditMode?: 'all' | 'current' | 'future' }
 ): Promise<ScheduleEvent> => {
   if (isOffline() || !navigator.onLine) {
     addOfflineAction({ type: 'update', scheduleId: id, payload: data });

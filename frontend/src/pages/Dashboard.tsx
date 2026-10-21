@@ -124,9 +124,9 @@ export const Dashboard: React.FC = () => {
     }
   };
 
-  const handlePatchTime = async (id: string, startTime: string, endTime: string, recurrenceEditMode?: 'all' | 'current' | 'future') => {
+  const handlePatchTime = async (id: string, startTime: string, endTime: string, recurrenceEditMode?: 'all' | 'current' | 'future', isAllDay?: boolean) => {
     try {
-      const saved = await patchScheduleTime(id, { startTime, endTime, recurrenceEditMode });
+      const saved = await patchScheduleTime(id, { startTime, endTime, isAllDay, recurrenceEditMode });
       await reload();
       return saved;
     } catch (err: any) {
