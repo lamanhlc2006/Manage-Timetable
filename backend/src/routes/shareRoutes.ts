@@ -5,6 +5,7 @@ import {
   deleteShareLink,
   getSharedCalendar,
   accessSharedCalendar,
+  updateShareLink,
 } from '../controllers/shareController';
 import { protect } from '../middlewares/authMiddleware';
 import { shareAccessLimiter } from '../middlewares/rateLimiter';
@@ -18,6 +19,7 @@ router.post('/:token/access', shareAccessLimiter, accessSharedCalendar);
 // Private: manage share links
 router.post('/create', protect, createShareLink);
 router.get('/my-links/list', protect, getMyShareLinks);
+router.patch('/:id', protect, updateShareLink);
 router.delete('/:id', protect, deleteShareLink);
 
 export default router;

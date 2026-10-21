@@ -435,7 +435,12 @@
     "passwordPlaceholder": "Enter a password",
     "shareButton": "Share",
     "title": "Share calendar",
-    "usePassword": "Protect with a password"
+    "usePassword": "Protect with a password",
+    "active": "On",
+    "enabled": "Link enabled",
+    "disabled": "Link disabled",
+    "disableHint": "Turn off for now, keep the link",
+    "enableHint": "Turn the link back on"
   },
   "template": {
     "apply": "Apply template",

@@ -71,16 +71,29 @@ export const deleteShareLink = async (id: string): Promise<void> => {
   await api.delete(`/share/${id}`);
 };
 
-export const getSharedCalendar = async (token: string): Promise<SharedCalendarData> => {
-  const response = await publicApi.get<SharedCalendarData>(`/share/${encodeURIComponent(token)}`);
+/** Visible range of the viewer's calendar; the server defaults to last..next month */
+export interface ShareRange {
+  start: string;
+  end: string;
+}
+
+export const getSharedCalendar = async (token: string, range?: ShareRange): Promise<SharedCalendarData> => {
+  const response = await publicApi.get<SharedCalendarData>(`/share/${encodeURIComponent(token)}`, { params: range });
   return response.data;
 };
 
 /** Unlocks a password-protected link. Password goes in the body, never the URL. */
-export const accessSharedCalendar = async (token: string, password: string): Promise<SharedCalendarData> => {
+export const accessSharedCalendar = async (token: string, password: string, range?: ShareRange): Promise<SharedCalendarData> => {
   const response = await publicApi.post<SharedCalendarData>(
     `/share/${encodeURIComponent(token)}/access`,
-    { password }
+    { password },
+    { params: range }
   );
+  return response.data;
+};
+
+/** Turn a link on/off or rename it without deleting it (SHR-03) */
+export const updateShareLink = async (id: string, data: { isActive?: boolean; label?: string }): Promise<ShareLinkItem> => {
+  const response = await api.patch<ShareLinkItem>(`/share/${id}`, data);
   return response.data;
 };

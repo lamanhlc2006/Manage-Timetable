@@ -435,7 +435,12 @@
     "passwordPlaceholder": "Nhập mật khẩu",
     "shareButton": "Chia sẻ",
     "title": "Chia sẻ lịch",
-    "usePassword": "Bảo vệ bằng mật khẩu"
+    "usePassword": "Bảo vệ bằng mật khẩu",
+    "active": "Bật",
+    "enabled": "Đã bật link",
+    "disabled": "Đã tắt link",
+    "disableHint": "Tắt tạm thời, giữ nguyên link",
+    "enableHint": "Bật lại link"
   },
   "template": {
     "apply": "Áp dụng mẫu",

@@ -4,7 +4,7 @@
  * only accepted in the body of POST /api/share/:token/access.
  */
 jest.mock('../src/models/ShareLink', () => ({
-  ShareLink: { findOne: jest.fn(), updateOne: jest.fn() },
+  ShareLink: { findOne: jest.fn(), updateOne: jest.fn(), findOneAndUpdate: jest.fn() },
 }));
 jest.mock('../src/models/Schedule', () => ({
   Schedule: { find: jest.fn() },
@@ -15,7 +15,7 @@ import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import { ShareLink } from '../src/models/ShareLink';
 import { Schedule } from '../src/models/Schedule';
-import { getSharedCalendar, accessSharedCalendar } from '../src/controllers/shareController';
+import { getSharedCalendar, accessSharedCalendar, updateShareLink, resolveShareRange } from '../src/controllers/shareController';
 
 const TOKEN = '11111111-2222-3333-4444-555555555555';
 
@@ -94,5 +94,40 @@ describe('Shared calendar access', () => {
     const expired = await request(app).post(`/api/share/${TOKEN}/access`).send({ password: 'x' });
     expect(expired.status).toBe(410);
     expect(expired.body.code).toBe('SHARE_EXPIRED');
+  });
+});
+
+describe('SHR-03: range, cancelled events, enable/disable', () => {
+  const app = buildApp();
+
+  it('excludes cancelled events from what the link shows', async () => {
+    mockLink();
+    await request(app).get(`/api/share/${TOKEN}`);
+    expect((Schedule.find as jest.Mock).mock.calls[0][0]).toMatchObject({ status: { $ne: 'cancelled' } });
+  });
+
+  it('uses the requested range, capped at one year', () => {
+    const r = resolveShareRange({ start: '2026-10-01T00:00:00Z', end: '2026-11-01T00:00:00Z' });
+    expect(r.rangeStart.toISOString()).toBe('2026-10-01T00:00:00.000Z');
+    expect(r.rangeEnd.toISOString()).toBe('2026-11-01T00:00:00.000Z');
+    const capped = resolveShareRange({ start: '2026-01-01T00:00:00Z', end: '2030-01-01T00:00:00Z' });
+    expect(capped.rangeEnd.getTime() - capped.rangeStart.getTime()).toBe(366 * 24 * 3600 * 1000);
+  });
+
+  it('owner can turn a link off without deleting it; the hash never leaves the server', async () => {
+    const patchApp = express();
+    patchApp.use(express.json());
+    patchApp.patch('/api/share/:id', (req: any, _res, next) => { req.user = { _id: 'owner1' }; next(); }, updateShareLink);
+    (ShareLink.findOneAndUpdate as jest.Mock).mockResolvedValue({
+      toObject: () => ({ _id: 'link1', isActive: false, password: '$2a$hash' }),
+    });
+
+    const res = await request(patchApp).patch('/api/share/link1').send({ isActive: false });
+    expect(res.status).toBe(200);
+    expect(ShareLink.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: 'link1', createdBy: 'owner1' }, { $set: { isActive: false } }, { new: true });
+    expect(res.body).toEqual({ _id: 'link1', isActive: false, hasPassword: true });
+
+    expect((await request(patchApp).patch('/api/share/link1').send({ isActive: 'no' })).status).toBe(400);
   });
 });

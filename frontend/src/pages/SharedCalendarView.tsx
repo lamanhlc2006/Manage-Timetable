@@ -6,7 +6,7 @@ import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import listPlugin from '@fullcalendar/list';
-import { getSharedCalendar, accessSharedCalendar, SharedEvent, ShareErrorCode } from '../services/shareService';
+import { getSharedCalendar, accessSharedCalendar, SharedEvent, ShareErrorCode, ShareRange } from '../services/shareService';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -19,19 +19,23 @@ const SharedCalendarView: React.FC = () => {
   const [password, setPassword] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [label, setLabel] = useState('');
+  // Kept in memory after unlocking so changing month can refetch; never stored or put in a URL
+  const [unlockedPassword, setUnlockedPassword] = useState<string | undefined>(undefined);
+  const [range, setRange] = useState<ShareRange | undefined>(undefined);
 
-  const fetchShared = async (pwd?: string) => {
+  const fetchShared = async (pwd?: string, visibleRange: ShareRange | undefined = range, silent = false) => {
     if (!token) return;
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError('');
     setPasswordError('');
     try {
       const data = pwd !== undefined
-        ? await accessSharedCalendar(token, pwd)
-        : await getSharedCalendar(token);
+        ? await accessSharedCalendar(token, pwd, visibleRange)
+        : await getSharedCalendar(token, visibleRange);
       setEvents(data.events);
       setLabel(data.label || '');
       setNeedsPassword(false);
+      if (pwd !== undefined) setUnlockedPassword(pwd);
     } catch (err: any) {
       const res = err.response;
       const code: ShareErrorCode | undefined = res?.data?.code;
@@ -158,6 +162,13 @@ const SharedCalendarView: React.FC = () => {
             }}
             locale="vi"
             events={calendarEvents}
+            // Load the events of the month/week being viewed, not a fixed 3-month window (SHR-03)
+            datesSet={(info) => {
+              const next = { start: info.start.toISOString(), end: info.end.toISOString() };
+              if (range && range.start === next.start && range.end === next.end) return;
+              setRange(next);
+              fetchShared(unlockedPassword, next, true);
+            }}
             height="auto"
             editable={false}
             selectable={false}

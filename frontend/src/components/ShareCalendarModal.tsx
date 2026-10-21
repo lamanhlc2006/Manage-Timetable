@@ -10,7 +10,7 @@ import {
   EyeOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import { createShareLink, getMyShareLinks, deleteShareLink, ShareLinkItem } from '../services/shareService';
+import { createShareLink, getMyShareLinks, deleteShareLink, updateShareLink, ShareLinkItem } from '../services/shareService';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import 'dayjs/locale/vi';
@@ -81,6 +81,16 @@ const ShareCalendarModal: React.FC<ShareCalendarModalProps> = ({ open, onClose }
     }
   };
 
+  const handleToggleActive = async (record: ShareLinkItem, isActive: boolean) => {
+    try {
+      const updated = await updateShareLink(record._id, { isActive });
+      setLinks((prev) => prev.map((l) => (l._id === record._id ? { ...l, ...updated } : l)));
+      message.success(isActive ? t('share.enabled', 'Đã bật link') : t('share.disabled', 'Đã tắt link'));
+    } catch (err: any) {
+      message.error(err.response?.data?.message || t('common.error'));
+    }
+  };
+
   const copyLink = (token: string) => {
     const url = `${window.location.origin}/shared/${token}`;
     navigator.clipboard.writeText(url);
@@ -113,6 +123,17 @@ const ShareCalendarModal: React.FC<ShareCalendarModalProps> = ({ open, onClose }
       key: 'accessCount',
       width: 60,
       render: (v: number) => v || 0,
+    },
+    {
+      title: t('share.active', 'Bật'),
+      dataIndex: 'isActive',
+      key: 'isActive',
+      width: 60,
+      render: (v: boolean, record: ShareLinkItem) => (
+        <Tooltip title={v ? t('share.disableHint', 'Tắt tạm thời, giữ nguyên link') : t('share.enableHint', 'Bật lại link')}>
+          <Switch size="small" checked={v} onChange={(checked) => handleToggleActive(record, checked)} />
+        </Tooltip>
+      ),
     },
     {
       title: '',

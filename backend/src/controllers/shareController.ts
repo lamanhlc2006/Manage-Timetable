@@ -74,11 +74,10 @@ export const getMyShareLinks = async (req: AuthRequest, res: Response): Promise<
       return;
     }
 
-    const links = await ShareLink.find({ createdBy: req.user._id })
-      .sort({ createdAt: -1 })
-      .select('-password');
+    const links = await ShareLink.find({ createdBy: req.user._id }).sort({ createdAt: -1 }).lean();
 
-    res.json(links);
+    // Never send the hash, only whether there is a password
+    res.json(links.map(({ password, ...rest }) => ({ ...rest, hasPassword: !!password })));
   } catch (error: any) {
     handleControllerError(res, error, 'Get share links error');
   }
@@ -133,16 +132,35 @@ const findAccessibleLink = async (token: string, res: Response): Promise<IShareL
   return link;
 };
 
-const sendSharedCalendar = async (link: IShareLink, res: Response): Promise<void> => {
+const MAX_RANGE_MS = 366 * 24 * 3600 * 1000;
+
+/**
+ * Visible range from `?start=&end=` (the viewer's calendar page), at most one year;
+ * defaults to last month .. next month like before (SHR-03).
+ */
+export const resolveShareRange = (query: Record<string, unknown>, now = new Date()) => {
+  const parse = (v: unknown) => {
+    const d = typeof v === 'string' ? new Date(v) : null;
+    return d && !isNaN(d.getTime()) ? d : null;
+  };
+  const start = parse(query.start) ?? new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  let end = parse(query.end) ?? new Date(now.getFullYear(), now.getMonth() + 2, 0);
+  if (end <= start) end = new Date(start.getTime() + 31 * 24 * 3600 * 1000);
+  if (end.getTime() - start.getTime() > MAX_RANGE_MS) end = new Date(start.getTime() + MAX_RANGE_MS);
+  return { rangeStart: start, rangeEnd: end };
+};
+
+const sendSharedCalendar = async (link: IShareLink, req: Request, res: Response): Promise<void> => {
+  // Count a visit once (first load has no range); paging through months isn't a new visit.
   // Atomic increment so concurrent viewers don't lose counts
-  await ShareLink.updateOne({ _id: link._id }, { $inc: { accessCount: 1 } });
+  if (req.query.start === undefined) {
+    await ShareLink.updateOne({ _id: link._id }, { $inc: { accessCount: 1 } });
+  }
 
-  // Fetch schedules — expand 3 months around now
-  const now = new Date();
-  const rangeStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const rangeEnd = new Date(now.getFullYear(), now.getMonth() + 2, 0);
+  const { rangeStart, rangeEnd } = resolveShareRange(req.query as Record<string, unknown>);
 
-  const schedules = await Schedule.find({ createdBy: link.createdBy })
+  // Cancelled events aren't part of the shared schedule (SHR-03)
+  const schedules = await Schedule.find({ createdBy: link.createdBy, status: { $ne: 'cancelled' } })
     .select('title description startTime endTime color category tags priority status recurrence isAllDay')
     .lean();
 
@@ -190,7 +208,7 @@ export const getSharedCalendar = async (req: Request, res: Response): Promise<vo
       return;
     }
 
-    await sendSharedCalendar(link, res);
+    await sendSharedCalendar(link, req, res);
   } catch (error: any) {
     handleControllerError(res, error, 'Get shared calendar error');
   }
@@ -219,8 +237,53 @@ export const accessSharedCalendar = async (req: Request, res: Response): Promise
       }
     }
 
-    await sendSharedCalendar(link, res);
+    await sendSharedCalendar(link, req, res);
   } catch (error: any) {
     handleControllerError(res, error, 'Access shared calendar error');
+  }
+};
+
+/**
+ * @desc    Turn a share link on/off or rename it, without deleting it (SHR-03)
+ * @route   PATCH /api/share/:id  { isActive?, label? }
+ * @access  Private (owner only)
+ */
+export const updateShareLink = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    if (!req.user) {
+      res.status(401).json({ message: 'User unauthorized' });
+      return;
+    }
+
+    const update: Record<string, unknown> = {};
+    if (req.body?.isActive !== undefined) {
+      if (typeof req.body.isActive !== 'boolean') {
+        res.status(400).json({ message: 'isActive phải là true/false' });
+        return;
+      }
+      update.isActive = req.body.isActive;
+    }
+    if (req.body?.label !== undefined) {
+      update.label = String(req.body.label).trim().slice(0, 100) || undefined;
+    }
+    if (Object.keys(update).length === 0) {
+      res.status(400).json({ message: 'Không có thay đổi nào' });
+      return;
+    }
+
+    const link = await ShareLink.findOneAndUpdate(
+      { _id: req.params.id, createdBy: req.user._id },
+      { $set: update },
+      { new: true }
+    );
+    if (!link) {
+      res.status(404).json({ message: 'Share link not found' });
+      return;
+    }
+
+    const { password, ...rest } = link.toObject();
+    res.json({ ...rest, hasPassword: !!password });
+  } catch (error: any) {
+    handleControllerError(res, error, 'Update share link error');
   }
 };
