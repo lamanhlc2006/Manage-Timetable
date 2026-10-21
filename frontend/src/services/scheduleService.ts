@@ -216,7 +216,8 @@ export const patchScheduleTime = async (
 
 export const deleteSchedule = async (id: string, deleteMode?: 'all' | 'current' | 'future'): Promise<{ message: string; id: string }> => {
   if (isOffline() || !navigator.onLine) {
-    addOfflineAction({ type: 'delete', scheduleId: id });
+    // Keep the scope: replaying without it would delete the whole series (PWA-02)
+    addOfflineAction({ type: 'delete', scheduleId: id, payload: { deleteMode } });
     const schedules = getOfflineSchedules();
     const filtered = schedules.filter(item => item._id !== id);
     saveOfflineSchedules(filtered);

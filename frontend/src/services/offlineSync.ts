@@ -79,7 +79,10 @@ export const syncOfflineQueue = async (): Promise<number> => {
           syncedCount++;
           continue;
         }
-        await deleteSchedule(item.scheduleId);
+        // Older queue entries have no deleteMode: for an occurrence id fall back to
+        // the narrowest scope instead of letting the server delete the whole series
+        const deleteMode = item.payload?.deleteMode ?? (item.scheduleId.includes('_') ? 'current' : undefined);
+        await deleteSchedule(item.scheduleId, deleteMode);
       }
       syncedCount++;
     } catch (err) {

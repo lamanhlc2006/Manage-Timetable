@@ -635,7 +635,8 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
  */
 export const deleteSchedule = async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
-  const deleteMode = req.query.deleteMode || 'all';
+  const rawMode = req.query.deleteMode;
+  const deleteMode = rawMode === undefined ? 'all' : String(rawMode);
 
   try {
     let targetId = id;
@@ -645,6 +646,16 @@ export const deleteSchedule = async (req: AuthRequest, res: Response): Promise<v
       const parts = id.split('_');
       targetId = parts[0];
       instanceTimestamp = parseInt(parts[1], 10);
+      // Deleting through one occurrence must say how much to delete — never
+      // default to the whole series (PWA-02, same rule as REC-07 for updates)
+      if (rawMode === undefined) {
+        res.status(400).json({ message: 'Cần chọn phạm vi xoá (deleteMode) cho một buổi của chuỗi lặp' });
+        return;
+      }
+    }
+    if (!['all', 'current', 'future'].includes(deleteMode)) {
+      res.status(400).json({ message: 'deleteMode không hợp lệ' });
+      return;
     }
 
     if (!isValidObjectId(targetId)) {

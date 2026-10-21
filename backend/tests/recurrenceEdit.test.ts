@@ -26,7 +26,7 @@ import request from 'supertest';
 import { Schedule } from '../src/models/Schedule';
 import { User } from '../src/models/User';
 import { checkScheduleConflicts, expandRecurringEvents } from '../src/config/recurrenceHelper';
-import { updateSchedule } from '../src/controllers/scheduleController';
+import { updateSchedule, deleteSchedule } from '../src/controllers/scheduleController';
 import {
   resolveOccurrenceTimes,
   shiftMasterTimes,
@@ -201,5 +201,32 @@ describe('PUT /schedules/:id on a recurring series', () => {
     });
     expect(res.status).toBe(400);
     expect(Schedule.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('DELETE /schedules/:id on an occurrence (PWA-02)', () => {
+  const buildDeleteApp = () => {
+    const app = express();
+    app.delete('/api/schedules/:id', (req: any, _res, next) => {
+      req.user = { _id: OWNER, role: 'user' };
+      next();
+    }, deleteSchedule);
+    return app;
+  };
+
+  it('rejects a virtual id without deleteMode instead of deleting the whole series', async () => {
+    const master = makeMaster();
+    setupMocks(master);
+    const res = await request(buildDeleteApp()).delete(`/api/schedules/${virtualId(FIFTH)}`);
+    expect(res.status).toBe(400);
+    expect(master.save).not.toHaveBeenCalled();
+  });
+
+  it('deleteMode=current only skips that occurrence', async () => {
+    const master = makeMaster();
+    setupMocks(master);
+    const res = await request(buildDeleteApp()).delete(`/api/schedules/${virtualId(FIFTH)}?deleteMode=current`);
+    expect(res.status).toBe(200);
+    expect(master.recurrence.exceptions.map((d: Date) => d.toISOString())).toEqual([FIFTH.toISOString()]);
   });
 });
