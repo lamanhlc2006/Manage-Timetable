@@ -33,6 +33,12 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
       },
+      // Socket.IO goes through the same origin as the API (RT-02)
+      '/socket.io': {
+        target: 'http://localhost:5000',
+        changeOrigin: true,
+        ws: true,
+      },
     },
   },
   test: {

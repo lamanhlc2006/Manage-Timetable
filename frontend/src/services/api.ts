@@ -149,6 +149,8 @@ api.interceptors.response.use(
         localStorage.setItem('user', JSON.stringify(user));
 
         api.defaults.headers.common.Authorization = `Bearer ${newToken}`;
+        // Lets the socket reconnect with the new token (RT-02)
+        window.dispatchEvent(new Event('auth:token-refreshed'));
         originalRequest.headers.Authorization = `Bearer ${newToken}`;
         processQueue(null, newToken);
 
@@ -166,5 +168,17 @@ api.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+// The socket can't refresh by itself (parallel refreshes look like token reuse). It asks
+// us instead: any authenticated call goes through the interceptor's single refresh.
+if (typeof window !== 'undefined') {
+  window.addEventListener('socket:auth-expired', () => {
+    api.get('/auth/me').then(
+      // Token was still valid for the API (e.g. refreshed by another request meanwhile)
+      () => window.dispatchEvent(new Event('auth:token-refreshed')),
+      () => {} // refresh failed → interceptor already logged the user out
+    );
+  });
+}
 
 export default api;

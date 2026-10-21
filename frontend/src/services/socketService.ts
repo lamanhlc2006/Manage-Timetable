@@ -2,57 +2,73 @@
 import { io, Socket } from 'socket.io-client';
 
 let socket: Socket | null = null;
+// Set after an auth failure until the API layer reports a fresh access token
+let waitingForToken = false;
 
-export const connectSocket = (): Socket | null => {
-  let token = localStorage.getItem('token');
-  if (!token) {
-    const userString = localStorage.getItem('user');
-    if (userString) {
-      try {
-        const user = JSON.parse(userString);
-        token = user?.token || null;
-      } catch (e) {
-        console.error('Error parsing user for socket token', e);
-      }
-    }
+const readToken = (): string | null => {
+  const direct = localStorage.getItem('token');
+  if (direct) return direct;
+  try {
+    const user = JSON.parse(localStorage.getItem('user') || 'null');
+    return user?.token || null;
+  } catch (e) {
+    console.error('Error parsing user for socket token', e);
+    return null;
   }
+};
 
-  if (!token) return null;
+/** Same origin by default (Vite proxies /socket.io in dev); VITE_API_BASE_URL overrides. */
+const socketUrl = (): string | undefined =>
+  import.meta.env.VITE_API_BASE_URL ? import.meta.env.VITE_API_BASE_URL.replace(/\/api\/?$/, '') : undefined;
 
-  if (socket && socket.connected) {
+const isAuthError = (msg: string) =>
+  msg.includes('Authentication error') || msg.includes('Invalid token') || msg.includes('Token missing') || msg.includes('jwt expired');
+
+/**
+ * One shared connection for the whole app (RT-01): an existing socket is reused
+ * even while it is still connecting, instead of opening a second one.
+ */
+export const connectSocket = (): Socket | null => {
+  if (!readToken()) return null;
+
+  if (socket) {
+    if (!socket.connected && !socket.active && !waitingForToken) socket.connect();
     return socket;
   }
 
-  const backendUrl = import.meta.env.VITE_API_BASE_URL
-    ? import.meta.env.VITE_API_BASE_URL.replace('/api', '')
-    : 'http://localhost:5000';
-
-  socket = io(backendUrl, {
-    auth: {
-      token,
-    },
+  const options = {
+    // Read the token on every (re)connect so a refreshed token is picked up (RT-02)
+    auth: (cb: (data: object) => void) => cb({ token: readToken() }),
     transports: ['websocket', 'polling'],
     autoConnect: true,
-  });
+  };
+  const url = socketUrl();
+  socket = url ? io(url, options) : io(options);
 
   socket.on('connect_error', (err: any) => {
-    console.warn('Socket connection error:', err?.message || err);
     const msg = err?.message || '';
-    if (
-      msg.includes('Authentication error') ||
-      msg.includes('Invalid token') ||
-      msg.includes('Token missing') ||
-      msg.includes('jwt expired')
-    ) {
-      console.warn('Socket authentication failed. Disconnecting socket to prevent reconnect loop.');
-      disconnectSocket();
-    }
+    console.warn('Socket connection error:', msg || err);
+    if (!isAuthError(msg) || waitingForToken) return;
+    // Expired token: stop retrying with it and let the API layer refresh it (it owns the
+    // refresh lock — two parallel refreshes would trip refresh-token reuse detection).
+    // Listeners stay attached; we reconnect on 'auth:token-refreshed'.
+    waitingForToken = true;
+    socket?.disconnect();
+    window.dispatchEvent(new Event('socket:auth-expired'));
   });
 
   return socket;
 };
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('auth:token-refreshed', () => {
+    waitingForToken = false;
+    if (socket && !socket.connected) socket.connect();
+  });
+}
+
 export const disconnectSocket = () => {
+  waitingForToken = false;
   if (socket) {
     socket.disconnect();
     socket = null;
