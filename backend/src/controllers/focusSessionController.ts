@@ -2,6 +2,10 @@ import { Request, Response } from 'express';
 import FocusSession from '../models/FocusSession';
 import { handleControllerError, isValidObjectId } from '../utils/errorHandler';
 import { AuthRequest } from '../middlewares/authMiddleware';
+import { Schedule } from '../models/Schedule';
+import { canViewSchedule } from '../utils/groupAccess';
+
+const SESSION_TYPES = ['focus', 'shortBreak', 'longBreak'];
 
 // @desc    Log a completed focus session
 // @route   POST /api/focus-sessions
@@ -14,25 +18,43 @@ export const createFocusSession = async (req: AuthRequest, res: Response): Promi
       return;
     }
 
-    const { scheduleId, title, category, durationMinutes, sessionType } = req.body;
+    const { title, category, sessionType = 'focus' } = req.body;
+    // Occurrences of a recurring event come as "<seriesId>_<timestamp>": link the series
+    const scheduleId = req.body.scheduleId ? String(req.body.scheduleId).split('_')[0] : undefined;
 
     if (scheduleId && !isValidObjectId(scheduleId)) {
       res.status(400).json({ message: 'Định dạng ID lịch trình không hợp lệ' });
       return;
     }
 
-    if (!durationMinutes || durationMinutes <= 0) {
+    // POM-04: reject non-numbers / unknown types with 400 instead of a 500
+    const durationMinutes = Number(req.body.durationMinutes);
+    if (!Number.isFinite(durationMinutes) || durationMinutes <= 0 || durationMinutes > 24 * 60) {
       res.status(400).json({ message: 'Thời gian tập trung không hợp lệ' });
       return;
+    }
+    if (typeof sessionType !== 'string' || !SESSION_TYPES.includes(sessionType)) {
+      res.status(400).json({ message: 'Loại phiên không hợp lệ' });
+      return;
+    }
+
+    // POM-03: only link events the user can see — the populated history would
+    // otherwise reveal another user's event title/category
+    if (scheduleId) {
+      const schedule = await Schedule.findById(scheduleId).select('createdBy group').lean();
+      if (!schedule || !(await canViewSchedule(schedule as any, req.user!))) {
+        res.status(404).json({ message: 'Không tìm thấy lịch trình' });
+        return;
+      }
     }
 
     const newSession = await FocusSession.create({
       userId,
       scheduleId: scheduleId || undefined,
-      title: title || (sessionType === 'focus' ? 'Focus Session' : 'Nghỉ giải lao'),
-      category: category || 'Khác',
+      title: (typeof title === 'string' && title.trim()) || (sessionType === 'focus' ? 'Focus Session' : 'Nghỉ giải lao'),
+      category: (typeof category === 'string' && category) || 'Khác',
       durationMinutes,
-      sessionType: sessionType || 'focus',
+      sessionType,
       completedAt: new Date(),
     });
 
@@ -60,7 +82,8 @@ export const getFocusSessions = async (req: AuthRequest, res: Response): Promise
     const filter: any = { userId };
 
     if (sessionType) {
-      filter.sessionType = sessionType;
+      // Plain string only — `sessionType[$ne]=` would otherwise inject an operator
+      filter.sessionType = String(sessionType);
     }
 
     if (startTime || endTime) {

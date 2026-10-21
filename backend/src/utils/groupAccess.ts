@@ -38,6 +38,18 @@ export const canModifySchedule = async (
   return canEditInGroup(role);
 };
 
+/** Admin, the creator, or any member (viewer included) of the event's group. */
+export const canViewSchedule = async (
+  schedule: { createdBy: unknown; group?: unknown },
+  user: { _id: unknown; role?: string }
+): Promise<boolean> => {
+  if (user.role === 'admin') return true;
+  if (idOf(schedule.createdBy) === idOf(user._id)) return true;
+  if (!schedule.group) return false;
+  const { role } = await findGroupRole(schedule.group, user._id);
+  return role !== null;
+};
+
 /** Everyone who should get realtime updates for a group event (owner + members). */
 export const groupAudience = (group: IGroup | null | undefined): string[] => {
   if (!group) return [];
