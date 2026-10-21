@@ -700,23 +700,16 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
       const next = prev.includes(tagName)
         ? prev.filter((t) => t !== tagName)
         : [...prev, tagName];
-      onFilterChange({
-        tags: next.length > 0 ? next : undefined,
-        startTime: currentRange?.start || undefined,
-        endTime: currentRange?.end || undefined,
-      });
+      // Partial update: the parent merges it into the other active filters (FLT-01)
+      onFilterChange({ tags: next.length > 0 ? next : undefined });
       return next;
     });
-  }, [onFilterChange, currentRange]);
+  }, [onFilterChange]);
 
   const handleClearTagFilters = useCallback(() => {
     setActiveTagFilters([]);
-    onFilterChange({
-      tags: undefined,
-      startTime: currentRange?.start || undefined,
-      endTime: currentRange?.end || undefined,
-    });
-  }, [onFilterChange, currentRange]);
+    onFilterChange({ tags: undefined });
+  }, [onFilterChange]);
 
   // ============ Render ============
   return (
@@ -736,6 +729,8 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
             onFilterChange={onFilterChange}
             currentRange={currentRange}
             searchInputRef={searchInputRef}
+            selectedTags={activeTagFilters}
+            onSelectedTagsChange={setActiveTagFilters}
           />
 
           <Tooltip title="Nhấn ? để mở danh sách phím tắt">

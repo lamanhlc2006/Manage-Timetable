@@ -14,6 +14,7 @@ import { subscribeToScheduleEvents } from '../services/socketService';
 import { getMyGroups, getGroupSchedules, getMyGroupRole, GroupItem } from '../services/groupService';
 import { ScheduleCalendar } from '../components/ScheduleCalendar';
 import { useTranslation } from 'react-i18next';
+import { mergeFilters } from '../utils/filters';
 
 export const Dashboard: React.FC = () => {
   const { t } = useTranslation();
@@ -24,6 +25,8 @@ export const Dashboard: React.FC = () => {
     keyword?: string;
     categories?: string[];
     priority?: string[];
+    status?: string[];
+    tags?: string[];
     startTime?: string;
     endTime?: string;
     creator?: string;
@@ -132,13 +135,10 @@ export const Dashboard: React.FC = () => {
     }
   };
 
-  const handleFilterChange = useCallback((newFilters: typeof filters) => {
-    setFilters((prev) => {
-      if (JSON.stringify(prev) === JSON.stringify(newFilters)) {
-        return prev;
-      }
-      return newFilters;
-    });
+  // Callers send only what they changed (e.g. the visible range); merge so switching
+  // week/month keeps keyword/category/tag filters (FLT-01). `undefined` clears a key.
+  const handleFilterChange = useCallback((changed: Partial<typeof filters>) => {
+    setFilters((prev) => mergeFilters(prev, changed));
   }, []);
 
   const handleGroupChange = (value: string) => {

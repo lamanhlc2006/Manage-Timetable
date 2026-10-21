@@ -25,6 +25,9 @@ interface CalendarFilterPopoverProps {
   }) => void;
   currentRange: { start: string; end: string } | null;
   searchInputRef?: React.RefObject<any>;
+  /** Tag filter shared with the TagFilterBar, so both always show the same selection (FLT-01) */
+  selectedTags: string[];
+  onSelectedTagsChange: (tags: string[]) => void;
 }
 
 export const CalendarFilterPopover: React.FC<CalendarFilterPopoverProps> = ({
@@ -35,13 +38,14 @@ export const CalendarFilterPopover: React.FC<CalendarFilterPopoverProps> = ({
   onFilterChange,
   currentRange,
   searchInputRef: externalSearchRef,
+  selectedTags,
+  onSelectedTagsChange,
 }) => {
   const { t } = useTranslation();
   const [keyword, setKeyword] = useState('');
   const [categories, setCategories] = useState<string[]>([]);
   const [priority, setPriority] = useState<string[]>([]);
   const [status, setStatus] = useState<string[]>([]);
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [selectedCreator, setSelectedCreator] = useState<string | undefined>(undefined);
   const [hideCompleted, setHideCompleted] = useState(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -107,7 +111,7 @@ export const CalendarFilterPopover: React.FC<CalendarFilterPopoverProps> = ({
   };
 
   const handleTagsChange = (value: string[]) => {
-    setSelectedTags(value);
+    onSelectedTagsChange(value);
     triggerFilterChange(keyword, categories, priority, currentRange, undefined, undefined, value);
   };
 
@@ -133,7 +137,7 @@ export const CalendarFilterPopover: React.FC<CalendarFilterPopoverProps> = ({
     setCategories([]);
     setPriority([]);
     setStatus([]);
-    setSelectedTags([]);
+    onSelectedTagsChange([]);
     setSelectedCreator(undefined);
     setHideCompleted(false);
     triggerFilterChange('', [], [], currentRange, '', [], []);
