@@ -6,6 +6,8 @@ import { Schedule } from '../models/Schedule';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import { escapeRegex } from '../utils/stringUtils';
 import { handleControllerError, isValidObjectId } from '../utils/errorHandler';
+import { revokeAllSessions } from '../utils/refreshTokens';
+import { disconnectUserSockets } from '../config/socket';
 
 /**
  * @desc    Get all users (paginated + search)
@@ -186,6 +188,10 @@ export const resetUserPassword = async (req: AuthRequest, res: Response): Promis
     const tempPassword = crypto.randomBytes(6).toString('base64url'); // e.g. "aB3xY9kL"
     user.password = tempPassword;
     await user.save(); // pre-save hook will hash it
+
+    // AUTH-04: the old password's sessions end now, everywhere
+    await revokeAllSessions(user._id);
+    disconnectUserSockets(user._id.toString());
 
     // Create system notification for user
     await Notification.create({

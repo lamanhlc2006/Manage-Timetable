@@ -33,19 +33,6 @@ api.interceptors.request.use(
 );
 
 let isRedirecting = false;
-let isRefreshing = false;
-let failedQueue: Array<{ resolve: (token: string) => void; reject: (err: any) => void }> = [];
-
-const processQueue = (error: any, token: string | null = null) => {
-  failedQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error);
-    } else if (token) {
-      prom.resolve(token);
-    }
-  });
-  failedQueue = [];
-};
 
 let isAuthCleared = false;
 
@@ -83,6 +70,32 @@ export const clearAuthAndRedirect = () => {
   }, 2000);
 };
 
+let refreshInFlight: Promise<string> | null = null;
+
+/**
+ * Gets a new access token from the refresh cookie. Concurrent callers (parallel 401s,
+ * the socket) share ONE request: two refreshes with the same token look like token reuse
+ * to the server. The new token is stored and announced so the socket can reconnect.
+ */
+export const refreshAccessToken = (): Promise<string> => {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    const user = JSON.parse(localStorage.getItem('user') || 'null');
+    if (!user) throw new Error('No user session available');
+    // refreshToken is sent automatically via httpOnly cookie (withCredentials: true)
+    const res = await axios.post('/api/auth/refresh', {}, { withCredentials: true });
+    const newToken: string = res.data.token;
+    user.token = newToken;
+    localStorage.setItem('user', JSON.stringify(user));
+    api.defaults.headers.common.Authorization = `Bearer ${newToken}`;
+    window.dispatchEvent(new Event('auth:token-refreshed'));
+    return newToken;
+  })().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+};
+
 // Response interceptor to gracefully catch 401 & 429 errors and handle Refresh Token Rotation
 api.interceptors.response.use(
   (response) => response,
@@ -111,56 +124,13 @@ api.interceptors.response.use(
 
       originalRequest._retry = true;
 
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        })
-          .then((token) => {
-            originalRequest.headers.Authorization = `Bearer ${token}`;
-            return api(originalRequest);
-          })
-          .catch((err) => {
-            clearAuthAndRedirect();
-            return Promise.reject(err);
-          });
-      }
-
-      isRefreshing = true;
-
       try {
-        const userString = localStorage.getItem('user');
-        const user = userString ? JSON.parse(userString) : null;
-        
-        // If there's no stored user info, clear auth & redirect
-        if (!user) {
-          throw new Error('No user session available');
-        }
-
-        // refreshToken is sent automatically via httpOnly cookie (withCredentials: true)
-        const res = await axios.post(
-          '/api/auth/refresh',
-          {},
-          { withCredentials: true }
-        );
-
-        const newToken = res.data.token;
-
-        user.token = newToken;
-        localStorage.setItem('user', JSON.stringify(user));
-
-        api.defaults.headers.common.Authorization = `Bearer ${newToken}`;
-        // Lets the socket reconnect with the new token (RT-02)
-        window.dispatchEvent(new Event('auth:token-refreshed'));
+        const newToken = await refreshAccessToken();
         originalRequest.headers.Authorization = `Bearer ${newToken}`;
-        processQueue(null, newToken);
-
         return api(originalRequest);
       } catch (refreshErr) {
-        processQueue(refreshErr, null);
         clearAuthAndRedirect();
         return Promise.reject(refreshErr);
-      } finally {
-        isRefreshing = false;
       }
     } else if (error.response && error.response.status === 429) {
       message.warning(error.response.data?.message || 'Quá nhiều yêu cầu đến hệ thống. Vui lòng chờ giây lát!');
@@ -169,15 +139,11 @@ api.interceptors.response.use(
   }
 );
 
-// The socket can't refresh by itself (parallel refreshes look like token reuse). It asks
-// us instead: any authenticated call goes through the interceptor's single refresh.
+// The socket can't refresh by itself (it would race the interceptor); it asks us and
+// reconnects on 'auth:token-refreshed'. A failed refresh means the session is over.
 if (typeof window !== 'undefined') {
   window.addEventListener('socket:auth-expired', () => {
-    api.get('/auth/me').then(
-      // Token was still valid for the API (e.g. refreshed by another request meanwhile)
-      () => window.dispatchEvent(new Event('auth:token-refreshed')),
-      () => {} // refresh failed → interceptor already logged the user out
-    );
+    refreshAccessToken().catch(() => clearAuthAndRedirect());
   });
 }
 

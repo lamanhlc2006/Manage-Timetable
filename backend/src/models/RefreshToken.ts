@@ -6,6 +6,7 @@ export interface IRefreshToken {
   expiresAt: Date;
   isRevoked: boolean;
   replacedByToken?: string;
+  revokedAt?: Date;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -30,8 +31,12 @@ const RefreshTokenSchema = new Schema<IRefreshToken>(
       type: Boolean,
       default: false,
     },
+    // Hash of the token this one was rotated into
     replacedByToken: {
       type: String,
+    },
+    revokedAt: {
+      type: Date,
     },
   },
   {

@@ -4,6 +4,16 @@ import { User } from '../models/User';
 import { RefreshToken } from '../models/RefreshToken';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import { handleControllerError } from '../utils/errorHandler';
+import crypto from 'crypto';
+import {
+  storeRefreshToken,
+  findRefreshToken,
+  revokeRefreshToken,
+  markRotated,
+  isWithinRotationGrace,
+  revokeAllSessions,
+} from '../utils/refreshTokens';
+import { disconnectUserSockets } from '../config/socket';
 
 const getJwtSecret = (): string => {
   if (!process.env.JWT_SECRET) throw new Error('FATAL: JWT_SECRET environment variable is not configured');
@@ -22,10 +32,30 @@ const generateAccessToken = (id: string): string => {
 };
 
 // Helper function to generate Refresh Token (7 days expiration)
+// jti makes every token unique (two logins in the same second used to collide on the unique index)
 const generateRefreshToken = (id: string): string => {
-  return jwt.sign({ id }, getJwtRefreshSecret(), {
+  return jwt.sign({ id, jti: crypto.randomUUID() }, getJwtRefreshSecret(), {
     expiresIn: '7d',
   });
+};
+
+const setAccessCookie = (res: Response, accessToken: string): void => {
+  const isProduction = process.env.NODE_ENV === 'production';
+  res.cookie('accessToken', accessToken, {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: isProduction ? 'strict' : 'lax',
+    maxAge: 15 * 60 * 1000,
+  });
+};
+
+/** New access + refresh pair for `userId`, stored (hashed) and set as cookies. */
+const startSession = async (res: Response, userId: string): Promise<string> => {
+  const accessToken = generateAccessToken(userId);
+  const refreshToken = generateRefreshToken(userId);
+  await storeRefreshToken(refreshToken, userId, new Date(Date.now() + 7 * 24 * 3600 * 1000));
+  setAuthCookies(res, accessToken, refreshToken);
+  return accessToken;
 };
 
 // Helper function to set authentication cookies
@@ -91,11 +121,7 @@ export const registerUser = async (req: Request, res: Response): Promise<void> =
       const refreshToken = generateRefreshToken(user._id.toString());
       const expiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000);
 
-      await RefreshToken.create({
-        token: refreshToken,
-        user: user._id,
-        expiresAt,
-      });
+      await storeRefreshToken(refreshToken, user._id, expiresAt);
 
       setAuthCookies(res, accessToken, refreshToken);
 
@@ -139,11 +165,7 @@ export const loginUser = async (req: Request, res: Response): Promise<void> => {
       const refreshToken = generateRefreshToken(user._id.toString());
       const expiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000);
 
-      await RefreshToken.create({
-        token: refreshToken,
-        user: user._id,
-        expiresAt,
-      });
+      await storeRefreshToken(refreshToken, user._id, expiresAt);
 
       setAuthCookies(res, accessToken, refreshToken);
 
@@ -187,17 +209,32 @@ export const refreshAccessToken = async (req: Request, res: Response): Promise<v
       return;
     }
 
-    const existingToken = await RefreshToken.findOne({ token: refreshToken });
+    const existingToken = await findRefreshToken(refreshToken);
 
     if (!existingToken) {
       res.status(401).json({ message: 'Refresh token not found in database' });
       return;
     }
 
+    // Two tabs refreshing at once: the slower one presents the just-rotated token.
+    // Give it an access token (the browser already holds the new refresh cookie) instead
+    // of treating it as theft and logging out every session (AUTH-03).
+    if (existingToken.isRevoked && (await isWithinRotationGrace(existingToken))) {
+      const graceUser = await User.findById(decoded.id);
+      if (!graceUser || graceUser.isActive === false) {
+        res.status(401).json({ message: 'User unauthorized or account suspended' });
+        return;
+      }
+      const accessToken = generateAccessToken(graceUser._id.toString());
+      setAccessCookie(res, accessToken);
+      res.json({ token: accessToken });
+      return;
+    }
+
     // Reuse Detection Security: If a revoked token is used, invalidate all sessions for this user!
     if (existingToken.isRevoked) {
       console.warn(`[Security Alert] Revoked refresh token reuse detected for user ${existingToken.user}`);
-      await RefreshToken.updateMany({ user: existingToken.user }, { isRevoked: true });
+      await revokeAllSessions(existingToken.user);
       const isProduction = process.env.NODE_ENV === 'production';
       const sameSiteSetting = isProduction ? 'strict' : 'lax';
       res.cookie('token', '', { httpOnly: true, expires: new Date(0), secure: isProduction, sameSite: sameSiteSetting });
@@ -218,15 +255,8 @@ export const refreshAccessToken = async (req: Request, res: Response): Promise<v
     const newRefreshToken = generateRefreshToken(user._id.toString());
     const expiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000);
 
-    existingToken.isRevoked = true;
-    existingToken.replacedByToken = newRefreshToken;
-    await existingToken.save();
-
-    await RefreshToken.create({
-      token: newRefreshToken,
-      user: user._id,
-      expiresAt,
-    });
+    await markRotated(existingToken, newRefreshToken);
+    await storeRefreshToken(newRefreshToken, user._id, expiresAt);
 
     setAuthCookies(res, newAccessToken, newRefreshToken);
 
@@ -274,7 +304,7 @@ export const logoutUser = async (req: Request, res: Response): Promise<void> => 
   try {
     const refreshToken = req.cookies?.refreshToken || req.body?.refreshToken;
     if (refreshToken) {
-      await RefreshToken.updateOne({ token: refreshToken }, { isRevoked: true });
+      await revokeRefreshToken(refreshToken);
     }
   } catch (e) {
     console.error('Error revoking refresh token during logout:', e);
@@ -407,7 +437,13 @@ export const changePassword = async (req: AuthRequest, res: Response): Promise<v
     user.password = newPassword;
     await user.save();
 
-    res.json({ message: 'Đổi mật khẩu thành công.' });
+    // AUTH-04: every other session (refresh tokens, open sockets) ends; this device
+    // gets a fresh pair so the user stays signed in here
+    await revokeAllSessions(user._id);
+    disconnectUserSockets(user._id.toString());
+    const token = await startSession(res, user._id.toString());
+
+    res.json({ message: 'Đổi mật khẩu thành công.', token });
   } catch (error: any) {
     handleControllerError(res, error, 'Change password error');
   }

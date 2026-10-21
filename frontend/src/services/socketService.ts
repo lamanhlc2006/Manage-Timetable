@@ -57,6 +57,14 @@ export const connectSocket = (): Socket | null => {
     window.dispatchEvent(new Event('socket:auth-expired'));
   });
 
+  // The server ends sockets when the password changes (AUTH-04). socket.io doesn't
+  // reconnect after a server-side disconnect, so get a fresh token and come back.
+  socket.on('disconnect', (reason: string) => {
+    if (reason !== 'io server disconnect' || waitingForToken) return;
+    waitingForToken = true;
+    window.dispatchEvent(new Event('socket:auth-expired'));
+  });
+
   return socket;
 };
 

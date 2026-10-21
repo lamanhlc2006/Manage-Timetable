@@ -1,6 +1,8 @@
 import { Server as HttpServer } from 'http';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
+import { User } from '../models/User';
+import { isIssuedBeforePasswordChange } from '../middlewares/authMiddleware';
 
 let io: SocketIOServer | null = null;
 
@@ -27,7 +29,7 @@ export const initSocket = (httpServer: HttpServer): SocketIOServer => {
   });
 
   // Socket Authentication Middleware
-  io.use((socket: Socket, next) => {
+  io.use(async (socket: Socket, next) => {
     try {
       const token =
         socket.handshake.auth?.token ||
@@ -45,7 +47,13 @@ export const initSocket = (httpServer: HttpServer): SocketIOServer => {
       const decoded = jwt.verify(
         token,
         process.env.JWT_SECRET
-      ) as { id: string };
+      ) as { id: string; iat?: number };
+
+      // Same rules as the HTTP `protect` middleware (AUTH-04)
+      const user = await User.findById(decoded.id).select('isActive passwordChangedAt');
+      if (!user || user.isActive === false || isIssuedBeforePasswordChange(decoded.iat, user.passwordChangedAt)) {
+        return next(new Error('Authentication error: Invalid token'));
+      }
 
       socket.data.userId = decoded.id;
       next();
@@ -74,6 +82,14 @@ export const getIO = (): SocketIOServer => {
     throw new Error('Socket.IO is not initialized!');
   }
   return io;
+};
+
+/**
+ * Ends every open socket of a user (password changed / reset). Clients then need a
+ * valid token to reconnect — other devices can't get one, this device refreshes.
+ */
+export const disconnectUserSockets = (userId: string) => {
+  if (io) io.in(`user_${userId}`).disconnectSockets(true);
 };
 
 export const emitScheduleCreated = (userId: string, schedule: any) => {

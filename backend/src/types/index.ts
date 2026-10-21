@@ -20,6 +20,7 @@ export interface IUser extends Document {
   emailNotifications?: boolean;
   notificationEmail?: string;
   calendarFeedToken?: string;
+  passwordChangedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }

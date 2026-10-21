@@ -7,6 +7,13 @@ export interface AuthRequest extends Request {
   user?: IUser;
 }
 
+/**
+ * AUTH-04: tokens signed before the last password change are void. `iat` has 1s
+ * resolution, so allow 1s of slack for the token issued right after the change.
+ */
+export const isIssuedBeforePasswordChange = (iat: number | undefined, passwordChangedAt?: Date | null): boolean =>
+  !!iat && !!passwordChangedAt && iat * 1000 < new Date(passwordChangedAt).getTime() - 1000;
+
 export const protect = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   let token;
 
@@ -30,7 +37,7 @@ export const protect = async (req: AuthRequest, res: Response, next: NextFunctio
       res.status(500).json({ message: 'Server configuration error: JWT_SECRET is not set' });
       return;
     }
-    const decoded = jwt.verify(token, process.env.JWT_SECRET) as { id: string };
+    const decoded = jwt.verify(token, process.env.JWT_SECRET) as { id: string; iat?: number };
 
     // Get user from token and attach to request object
     const user = await User.findById(decoded.id).select('-password');
@@ -40,6 +47,10 @@ export const protect = async (req: AuthRequest, res: Response, next: NextFunctio
     }
     if (user.isActive === false) {
       res.status(403).json({ message: 'Tài khoản của bạn đã bị khóa.' });
+      return;
+    }
+    if (isIssuedBeforePasswordChange(decoded.iat, user.passwordChangedAt)) {
+      res.status(401).json({ message: 'Mật khẩu đã thay đổi, vui lòng đăng nhập lại.' });
       return;
     }
 

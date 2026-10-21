@@ -209,7 +209,17 @@ export const changePassword = async (data: ChangePasswordInput): Promise<{ messa
     return { message: 'Đổi mật khẩu thành công (Offline Mode)' };
   }
 
-  const response = await api.patch<{ message: string }>('/auth/change-password', data);
+  const response = await api.patch<{ message: string; token?: string }>('/auth/change-password', data);
+  // The server ended every other session and issued a new one for this device (AUTH-04)
+  if (response.data.token) {
+    try {
+      const user = JSON.parse(localStorage.getItem('user') || 'null');
+      if (user) localStorage.setItem('user', JSON.stringify({ ...user, token: response.data.token }));
+    } catch {
+      // ignore cache errors; the new cookie is already set
+    }
+    window.dispatchEvent(new Event('auth:token-refreshed'));
+  }
   return response.data;
 };
 

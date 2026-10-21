@@ -66,6 +66,9 @@ const UserSchema = new Schema<IUser>(
       trim: true,
       lowercase: true,
     },
+    passwordChangedAt: {
+      type: Date,
+    },
     calendarFeedToken: {
       type: String,
       unique: true,
@@ -82,6 +85,8 @@ UserSchema.pre('save', async function (next) {
   if (!this.isModified('password')) {
     return next();
   }
+  // Access tokens issued before this moment stop working (AUTH-04)
+  if (!this.isNew) (this as any).passwordChangedAt = new Date();
   try {
     const salt = await bcrypt.genSalt(10);
     this.password = await bcrypt.hash(this.password, salt);
