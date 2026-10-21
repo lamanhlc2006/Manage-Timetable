@@ -2,6 +2,8 @@ import { Response } from 'express';
 import { Schedule } from '../models/Schedule';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import { handleControllerError } from '../utils/errorHandler';
+import { expandRecurringEvents } from '../config/recurrenceHelper';
+import { computeAdvancedAnalytics } from '../utils/analytics';
 
 /**
  * @desc    Advanced analytics: time distribution by category, completion rate, weekly trend, heatmap
@@ -19,103 +21,25 @@ export const getAdvancedAnalytics = async (req: AuthRequest, res: Response): Pro
     startDate.setDate(startDate.getDate() - numWeeks * 7);
 
     const userId = req.user._id;
+    // The window used to be open-ended into the future; expanding endless recurring series
+    // needs an end, so it now stops one week ahead (upcoming week still counts)
+    const rangeEnd = new Date(now.getTime() + 7 * 24 * 3600 * 1000);
 
-    // 1. Time distribution by category (stacked bar data)
-    const categoryDistribution = await Schedule.aggregate([
-      { $match: { createdBy: userId, startTime: { $gte: startDate } } },
-      {
-        $project: {
-          category: { $ifNull: ['$category', 'Khác'] },
-          week: { $isoWeek: '$startTime' },
-          year: { $isoWeekYear: '$startTime' },
-          hours: {
-            $divide: [
-              { $subtract: ['$endTime', '$startTime'] },
-              3600000,
-            ],
-          },
-        },
-      },
-      {
-        $group: {
-          _id: { year: '$year', week: '$week', category: '$category' },
-          hours: { $sum: '$hours' },
-        },
-      },
-      { $sort: { '_id.year': 1, '_id.week': 1 } },
-    ]);
+    // Recurring series may have started before the window, so fetch them regardless of
+    // startTime and expand them into the occurrences inside the window (ANL-01)
+    const schedules = await Schedule.find({
+      createdBy: userId,
+      $or: [
+        { startTime: { $gte: startDate, $lt: rangeEnd } },
+        { 'recurrence.type': { $exists: true, $ne: 'none' }, startTime: { $lt: rangeEnd } },
+      ],
+    })
+      .select('startTime endTime category status recurrence isAllDay')
+      .lean();
 
-    // 2. Completion rate over weeks
-    const completionTrend = await Schedule.aggregate([
-      { $match: { createdBy: userId, startTime: { $gte: startDate } } },
-      {
-        $project: {
-          week: { $isoWeek: '$startTime' },
-          year: { $isoWeekYear: '$startTime' },
-          isCompleted: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] },
-          hours: {
-            $divide: [
-              { $subtract: ['$endTime', '$startTime'] },
-              3600000,
-            ],
-          },
-        },
-      },
-      {
-        $group: {
-          _id: { year: '$year', week: '$week' },
-          totalHours: { $sum: '$hours' },
-          totalCount: { $sum: 1 },
-          completedCount: { $sum: '$isCompleted' },
-        },
-      },
-      { $sort: { '_id.year': 1, '_id.week': 1 } },
-      {
-        $project: {
-          week: '$_id.week',
-          year: '$_id.year',
-          totalHours: { $round: ['$totalHours', 1] },
-          totalCount: 1,
-          completedCount: 1,
-          completionRate: {
-            $round: [
-              {
-                $multiply: [
-                  { $cond: [{ $eq: ['$totalCount', 0] }, 0, { $divide: ['$completedCount', '$totalCount'] }] },
-                  100,
-                ],
-              },
-              1,
-            ],
-          },
-        },
-      },
-    ]);
-
-    // 3. Heatmap: day-of-week x hour-of-day
-    const heatmapData = await Schedule.aggregate([
-      { $match: { createdBy: userId, startTime: { $gte: startDate } } },
-      {
-        $project: {
-          dayOfWeek: { $dayOfWeek: '$startTime' }, // 1=Sun, 7=Sat
-          hour: { $hour: '$startTime' },
-          hours: {
-            $divide: [
-              { $subtract: ['$endTime', '$startTime'] },
-              3600000,
-            ],
-          },
-        },
-      },
-      {
-        $group: {
-          _id: { dayOfWeek: '$dayOfWeek', hour: '$hour' },
-          count: { $sum: 1 },
-          totalHours: { $sum: '$hours' },
-        },
-      },
-      { $sort: { '_id.dayOfWeek': 1, '_id.hour': 1 } },
-    ]);
+    const occurrences = expandRecurringEvents(schedules as any, startDate, rangeEnd)
+      .filter((o: any) => new Date(o.startTime) >= startDate);
+    const { categoryDistribution, completionTrend, heatmapData } = computeAdvancedAnalytics(occurrences);
 
     res.json({
       categoryDistribution,
