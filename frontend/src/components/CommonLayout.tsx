@@ -265,6 +265,7 @@ export const CommonLayout: React.FC = () => {
     if (location.pathname === '/settings') return ['settings'];
     if (location.pathname === '/create-schedule') return ['create-schedule'];
     if (location.pathname === '/users') return ['users'];
+    if (location.pathname === '/groups') return ['groups'];
     return [];
   };
 

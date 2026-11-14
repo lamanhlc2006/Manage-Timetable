@@ -4,6 +4,7 @@ import { handleControllerError, isValidObjectId } from '../utils/errorHandler';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import { Schedule } from '../models/Schedule';
 import { canViewSchedule } from '../utils/groupAccess';
+import { getUserTimezone, toZonedDateKey } from '../utils/timezone';
 
 const SESSION_TYPES = ['focus', 'shortBreak', 'longBreak'];
 
@@ -125,6 +126,8 @@ export const getFocusStats = async (req: AuthRequest, res: Response): Promise<vo
     }
 
     const sessions = await FocusSession.find(filter);
+    // Days are the user's calendar days, not UTC days (ANL-02)
+    const timeZone = getUserTimezone(req.user);
 
     let totalFocusMinutes = 0;
     const categoryMap: { [cat: string]: number } = {};
@@ -135,7 +138,7 @@ export const getFocusStats = async (req: AuthRequest, res: Response): Promise<vo
       const cat = s.category || 'Khác';
       categoryMap[cat] = (categoryMap[cat] || 0) + s.durationMinutes;
 
-      const dateStr = s.completedAt.toISOString().split('T')[0];
+      const dateStr = toZonedDateKey(new Date(s.completedAt), timeZone);
       dayMap[dateStr] = (dayMap[dateStr] || 0) + s.durationMinutes;
     });
 

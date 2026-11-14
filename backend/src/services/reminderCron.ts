@@ -6,42 +6,14 @@ import { sendWebPushNotificationToUser } from '../config/webPushConfig';
 import { emitNotificationNew } from '../config/socket';
 import { expandRecurringEvents } from '../config/recurrenceHelper';
 import { sendReminderEmail } from './emailService';
-import { getDefaultTimezone, getZonedParts } from '../utils/timezone';
+import { getUserTimezone } from '../utils/timezone';
+import { formatRemainingTime, formatEventTime, reminderNotificationText, normalizeLang } from '../utils/reminderText';
 
 // Max lookahead = 24 hours (covers reminderMinutes up to 1440 = 1 day)
 const LOOKAHEAD_MS = 24 * 60 * 60 * 1000;
 
 // Fields of the owner needed to decide and deliver a reminder (avoids a User.findById per reminder)
-const OWNER_FIELDS = '_id username email isActive emailNotifications notificationEmail';
-
-/**
- * Formats remaining minutes into a human-readable Vietnamese string.
- * Examples: "5 phút", "30 phút", "1 giờ", "2 giờ 15 phút", "1 ngày"
- */
-const formatRemainingTime = (minutes: number): string => {
-  if (minutes < 1) return 'vài giây';
-  if (minutes < 60) return `${Math.round(minutes)} phút`;
-  if (minutes < 1440) {
-    const hours = Math.floor(minutes / 60);
-    const mins = Math.round(minutes % 60);
-    if (mins === 0) return `${hours} giờ`;
-    return `${hours} giờ ${mins} phút`;
-  }
-  const days = Math.floor(minutes / 1440);
-  const remainingHours = Math.floor((minutes % 1440) / 60);
-  if (remainingHours === 0) return `${days} ngày`;
-  return `${days} ngày ${remainingHours} giờ`;
-};
-
-/**
- * Formats a Date into "HH:mm ngày DD/MM/YYYY" on the app timezone wall clock
- * (not the server's TZ).
- */
-const formatEventTime = (date: Date): string => {
-  const p = getZonedParts(date, getDefaultTimezone());
-  const pad = (n: number) => n.toString().padStart(2, '0');
-  return `${pad(p.hour)}:${pad(p.minute)} ngày ${pad(p.day)}/${pad(p.month)}/${p.year}`;
-};
+const OWNER_FIELDS = '_id username email isActive emailNotifications notificationEmail timezone language';
 
 /**
  * Reserves the right to send one reminder for (schedule, occurrence, recipient, offset).
@@ -80,11 +52,11 @@ const sendReminder = async (
   if (!claimed) return false;
 
   const actualRemainingMinutes = Math.max(1, Math.round((startTime.getTime() - now.getTime()) / 60000));
-  const remainingText = formatRemainingTime(actualRemainingMinutes);
-  const eventTimeText = formatEventTime(startTime);
-
-  const notifTitle = `⏰ Nhắc nhở sự kiện: ${event.title}`;
-  const notifMessage = `Sự kiện "${event.title}" sẽ diễn ra lúc ${eventTimeText} (còn ${remainingText}).`;
+  // Recipient's own timezone and language (NOT-04)
+  const lang = normalizeLang(owner.language);
+  const remainingText = formatRemainingTime(actualRemainingMinutes, lang);
+  const eventTimeText = formatEventTime(startTime, getUserTimezone(owner), lang);
+  const { title: notifTitle, message: notifMessage } = reminderNotificationText(event.title, eventTimeText, remainingText, lang);
 
   // Create Notification in DB
   const newNotif = await Notification.create({
@@ -115,7 +87,7 @@ const sendReminder = async (
     const emailTo = owner.notificationEmail || owner.email;
     if (emailTo) {
       try {
-        await sendReminderEmail(emailTo, event.title, eventTimeText, remainingText);
+        await sendReminderEmail(emailTo, event.title, eventTimeText, remainingText, lang);
       } catch (emailErr) {
         console.error('📧 Error sending email notification:', emailErr);
       }

@@ -1,15 +1,18 @@
 import request from 'supertest';
 import mongoose from 'mongoose';
+import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createApp } from '../src/app';
 import { User } from '../src/models/User';
 import { RefreshToken } from '../src/models/RefreshToken';
 import { Schedule } from '../src/models/Schedule';
 import { Notification } from '../src/models/Notification';
 
-// Use a test-specific database
-const TEST_DB_URI = process.env.MONGO_URI
-  ? process.env.MONGO_URI.replace(/\/[^/]+$/, '/manage-timetable-test')
-  : 'mongodb://127.0.0.1:27017/manage-timetable-test';
+// OPS-02: an in-memory MongoDB by default, so the suite runs anywhere (CI, no local DB).
+// Set MONGO_TEST_URI to run against a real server instead (full URI incl. database name).
+let memoryServer: MongoMemoryServer | null = null;
+
+// First run downloads the mongod binary — give the hooks time
+jest.setTimeout(120000);
 
 const app = createApp();
 
@@ -19,7 +22,12 @@ let userId: string;
 let scheduleId: string;
 
 beforeAll(async () => {
-  await mongoose.connect(TEST_DB_URI);
+  let uri = process.env.MONGO_TEST_URI;
+  if (!uri) {
+    memoryServer = await MongoMemoryServer.create();
+    uri = memoryServer.getUri('manage-timetable-test');
+  }
+  await mongoose.connect(uri);
   // Clean test collections
   await User.deleteMany({});
   await RefreshToken.deleteMany({});
@@ -33,6 +41,7 @@ afterAll(async () => {
   await Schedule.deleteMany({});
   await Notification.deleteMany({});
   await mongoose.connection.close();
+  if (memoryServer) await memoryServer.stop();
 });
 
 // Helper to extract a named cookie value from Set-Cookie header
@@ -62,8 +71,9 @@ describe('Auth API - /api/auth', () => {
         .send(testUser);
 
       expect(res.status).toBe(201);
-      // API returns flat: { _id, username, email, role, token }
-      expect(res.body).toHaveProperty('token');
+      // AUTH-05: profile only — the access token is an httpOnly cookie, never in the body
+      expect(res.body).not.toHaveProperty('token');
+      expect(extractCookie(res, 'accessToken')).toBeDefined();
       expect(res.body).toHaveProperty('username', testUser.username);
       expect(res.body).toHaveProperty('email', testUser.email);
       expect(res.body.role).toBe('user');
@@ -104,8 +114,9 @@ describe('Auth API - /api/auth', () => {
         .send({ email: testUser.email, password: testUser.password });
 
       expect(res.status).toBe(200);
-      // API returns flat: { _id, username, email, role, token }
-      expect(res.body).toHaveProperty('token');
+      // AUTH-05: profile only — the access token is an httpOnly cookie, never in the body
+      expect(res.body).not.toHaveProperty('token');
+      expect(extractCookie(res, 'accessToken')).toBeDefined();
       expect(res.body).toHaveProperty('email', testUser.email);
 
       // Store cookie for subsequent authenticated requests
@@ -283,5 +294,72 @@ describe('Notification API - /api/notifications', () => {
       const res = await request(app).get('/api/notifications');
       expect(res.status).toBe(401);
     });
+  });
+});
+
+// ============================================================
+// Medium fixes — schedules (PWA-04, CAL-21, CAL-22, CAL-10, INT-08, CAL-23)
+// ============================================================
+describe('Schedule API — medium fixes', () => {
+  const base = {
+    title: 'Ôn thi',
+    startTime: '2027-01-10T02:00:00.000Z',
+    endTime: '2027-01-10T03:00:00.000Z',
+  };
+
+  it('replaying an offline create with the same clientId returns the first event (PWA-04)', async () => {
+    const first = await request(app).post('/api/schedules').set('Cookie', [accessTokenCookie]).send({ ...base, clientId: 'client-key-0001' });
+    expect(first.status).toBe(201);
+    const again = await request(app).post('/api/schedules').set('Cookie', [accessTokenCookie]).send({ ...base, clientId: 'client-key-0001' });
+    expect(again.status).toBe(200);
+    expect(again.body._id).toBe(first.body._id);
+  });
+
+  it('rejects an overlap with 409, accepts it with force (CAL-22)', async () => {
+    const overlap = { ...base, title: 'Chồng giờ', startTime: '2027-01-10T02:30:00.000Z', endTime: '2027-01-10T03:30:00.000Z' };
+    const blocked = await request(app).post('/api/schedules').set('Cookie', [accessTokenCookie]).send(overlap);
+    expect(blocked.status).toBe(409);
+    const forced = await request(app).post('/api/schedules').set('Cookie', [accessTokenCookie]).send({ ...overlap, force: true });
+    expect(forced.status).toBe(201);
+  });
+
+  it('a cancelled event no longer blocks its slot (CAL-23)', async () => {
+    const slot = { title: 'Huỷ', startTime: '2027-02-01T02:00:00.000Z', endTime: '2027-02-01T03:00:00.000Z' };
+    const created = await request(app).post('/api/schedules').set('Cookie', [accessTokenCookie]).send({ ...slot, status: 'cancelled' });
+    expect(created.status).toBe(201);
+    expect(created.body.status).toBe('cancelled'); // CAL-21: status is no longer stripped
+    const res = await request(app).post('/api/schedules').set('Cookie', [accessTokenCookie]).send({ ...slot, title: 'Thay thế' });
+    expect(res.status).toBe(201);
+  });
+
+  it('isPublic can be set on create (CAL-21)', async () => {
+    const res = await request(app).post('/api/schedules').set('Cookie', [accessTokenCookie])
+      .send({ ...base, title: 'Công khai', startTime: '2027-03-01T02:00:00.000Z', endTime: '2027-03-01T03:00:00.000Z', isPublic: true });
+    expect(res.status).toBe(201);
+    expect(res.body.isPublic).toBe(true);
+  });
+
+  it('GET /api/schedules/:id returns the owner’s event, 404 for an unknown id (CAL-10)', async () => {
+    const created = await request(app).post('/api/schedules').set('Cookie', [accessTokenCookie])
+      .send({ title: 'Mở từ thông báo', startTime: '2027-04-01T02:00:00.000Z', endTime: '2027-04-01T03:00:00.000Z' });
+    const ok = await request(app).get(`/api/schedules/${created.body._id}`).set('Cookie', [accessTokenCookie]);
+    expect(ok.status).toBe(200);
+    expect(ok.body.title).toBe('Mở từ thông báo');
+    const missing = await request(app).get('/api/schedules/507f1f77bcf86cd799439099').set('Cookie', [accessTokenCookie]);
+    expect(missing.status).toBe(404);
+  });
+
+  it('ICS export honours the chosen range (INT-08)', async () => {
+    const res = await request(app)
+      .get('/api/schedules/export/ics?start=2027-04-01T00:00:00.000Z&end=2027-04-02T00:00:00.000Z')
+      .set('Cookie', [accessTokenCookie]);
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('Mở từ thông báo');
+    expect(res.text).not.toContain('Ôn thi');
+  });
+
+  it('rejects a query parameter given as an object (OPS-12 / CAL-27)', async () => {
+    const res = await request(app).get('/api/schedules/search?keyword[$ne]=x').set('Cookie', [accessTokenCookie]);
+    expect(res.status).toBe(400);
   });
 });

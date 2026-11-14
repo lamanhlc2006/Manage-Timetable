@@ -14,10 +14,14 @@ jest.mock('../src/models/User', () => ({
 jest.mock('../src/models/Notification', () => ({
   Notification: { create: jest.fn(), insertMany: jest.fn() },
 }));
+jest.mock('../src/services/googleCalendarService', () => ({
+  queueGoogleDeletes: jest.fn().mockResolvedValue(undefined),
+}));
 jest.mock('../src/config/socket', () => ({
   emitScheduleCreated: jest.fn(),
   emitScheduleUpdated: jest.fn(),
   emitScheduleDeleted: jest.fn(),
+  emitSchedulesChanged: jest.fn(),
 }));
 jest.mock('../src/config/recurrenceHelper', () => {
   const actual = jest.requireActual('../src/config/recurrenceHelper');

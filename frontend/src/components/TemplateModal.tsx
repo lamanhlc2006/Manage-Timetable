@@ -8,7 +8,7 @@ import {
   PlayCircleOutlined, ClockCircleOutlined, EyeOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import { getTemplates, applyTemplate, deleteTemplate, TemplateItem, TemplateEvent } from '../services/templateService';
+import { getTemplates, applyTemplate, deleteTemplate, TemplateItem, TemplateEvent, TemplateConflict } from '../services/templateService';
 import dayjs from 'dayjs';
 
 const { Text } = Typography;
@@ -54,17 +54,45 @@ const TemplateModal: React.FC<TemplateModalProps> = ({ open, onClose, onApplied 
       message.warning(t('template.selectDate', 'Vui lòng chọn ngày bắt đầu'));
       return;
     }
-    setApplying(true);
-    try {
-      const result = await applyTemplate(selectedTemplate._id, startDate.toISOString());
-      message.success(result.message || `Đã tạo ${result.count} sự kiện`);
-      onApplied?.();
-      onClose();
-    } catch (err: any) {
-      message.error(err.response?.data?.message || t('common.error'));
-    } finally {
-      setApplying(false);
-    }
+    const day = startDate.format('YYYY-MM-DD');
+    const run = async (force: boolean) => {
+      setApplying(true);
+      try {
+        const result = await applyTemplate(selectedTemplate._id, day, { force });
+        message.success(t('template.applied', { count: result.count }));
+        onApplied?.();
+        onClose();
+      } catch (err: any) {
+        const conflicts: TemplateConflict[] | undefined = err.response?.data?.conflicts;
+        if (err.response?.status === 409 && conflicts?.length) {
+          // TPL-03: say what overlaps and let the user decide
+          Modal.confirm({
+            title: t('template.conflictTitle', { count: conflicts.length }),
+            width: 480,
+            content: (
+              <ul style={{ paddingLeft: 18, maxHeight: 220, overflowY: 'auto' }}>
+                {conflicts.map((c, i) => (
+                  <li key={i} style={{ marginBottom: 6 }}>
+                    <strong>{c.title}</strong> · {dayjs(c.startTime).format('ddd DD/MM HH:mm')}–{dayjs(c.endTime).format('HH:mm')}
+                    <div style={{ fontSize: 12, opacity: 0.75 }}>
+                      {t('template.conflictsWith', { titles: c.conflictsWith.join(', ') })}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ),
+            okText: t('template.applyAnyway'),
+            cancelText: t('common.cancel'),
+            onOk: () => run(true),
+          });
+        } else {
+          message.error(err.response?.data?.message || t('common.error'));
+        }
+      } finally {
+        setApplying(false);
+      }
+    };
+    await run(false);
   };
 
   const handleDelete = async (id: string, e: React.MouseEvent) => {
@@ -97,7 +125,7 @@ const TemplateModal: React.FC<TemplateModalProps> = ({ open, onClose, onApplied 
           .sort(([a], [b]) => Number(a) - Number(b))
           .map(([day, events]) => (
             <div key={day} style={{ marginBottom: 12 }}>
-              <Text strong style={{ fontSize: 12, color: '#8c8c8c' }}>
+              <Text strong style={{ fontSize: 12, color: 'var(--app-text-tertiary)' }}>
                 {dayLabels[Number(day)] || `Ngày ${Number(day) + 1}`}
               </Text>
               <List
@@ -147,7 +175,7 @@ const TemplateModal: React.FC<TemplateModalProps> = ({ open, onClose, onApplied 
                   onClick={() => setSelectedTemplate(tmpl)}
                   style={{
                     borderRadius: 10,
-                    border: selectedTemplate?._id === tmpl._id ? '2px solid #1890ff' : '1px solid #f0f0f0',
+                    border: selectedTemplate?._id === tmpl._id ? '2px solid #1890ff' : '1px solid var(--app-border-secondary)',
                     background: selectedTemplate?._id === tmpl._id ? '#e6f7ff' : '#fff',
                     cursor: 'pointer',
                   }}
@@ -193,7 +221,7 @@ const TemplateModal: React.FC<TemplateModalProps> = ({ open, onClose, onApplied 
           {selectedTemplate && (
             <Card
               size="small"
-              style={{ borderRadius: 10, background: '#fafafa' }}
+              style={{ borderRadius: 10, background: 'var(--app-fill-alter)' }}
               title={
                 <Space>
                   <EyeOutlined />

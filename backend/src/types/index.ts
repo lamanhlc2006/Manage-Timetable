@@ -21,6 +21,10 @@ export interface IUser extends Document {
   notificationEmail?: string;
   calendarFeedToken?: string;
   passwordChangedAt?: Date;
+  timezone?: string;
+  googleSyncToken?: string;
+  googlePendingDeletes?: string[];
+  language?: 'vi' | 'en';
   createdAt: Date;
   updatedAt: Date;
 }
@@ -55,6 +59,8 @@ export interface ISchedule extends Document {
   reminderSent?: boolean;
   googleEventId?: string;
   syncedWithGoogle?: boolean;
+  googleUpdatedAt?: Date;
+  clientId?: string;
   createdAt: Date;
   updatedAt: Date;
 }

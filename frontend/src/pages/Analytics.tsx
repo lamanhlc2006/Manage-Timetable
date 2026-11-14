@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Card, Row, Col, Statistic, Spin, Radio, Typography, Empty, Progress, Divider, Tooltip } from 'antd';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { Card, Row, Col, Statistic, Spin, Radio, Typography, Empty, Progress, Divider, Tooltip, Alert, theme } from 'antd';
 import { Column, Pie, Line } from '@ant-design/charts';
+import type { ColumnConfig, PieConfig, LineConfig } from '@ant-design/charts';
 import {
   ClockCircleOutlined,
   CalendarOutlined,
@@ -16,74 +17,81 @@ import { fetchSchedules, ScheduleEvent } from '../services/scheduleService';
 import { fetchFocusStats, FocusStats } from '../services/focusService';
 import { fetchAdvancedAnalytics, AdvancedAnalytics } from '../services/analyticsService';
 import { useTranslation } from 'react-i18next';
+import { useTheme } from '../context/ThemeContext';
 
 dayjs.extend(isoWeek);
 
 const { Title, Text } = Typography;
 
+type TimeFilter = '7days' | '30days' | 'all';
+type Section = 'schedules' | 'focus' | 'advanced';
+
+/** Monday-first weekday order, values are Date.getDay() (0 = Sunday). */
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+/** "All" means this window; the label says so (ANL-05). */
+const ALL_DAYS_BACK = 365;
+
 export const Analytics: React.FC = () => {
   const { t } = useTranslation();
+  const { token } = theme.useToken();
+  const { theme: mode } = useTheme();
+  const chartTheme = mode === 'dark' ? 'classicDark' : 'classic';
   const [schedules, setSchedules] = useState<ScheduleEvent[]>([]);
   const [focusStats, setFocusStats] = useState<FocusStats | null>(null);
   const [advancedData, setAdvancedData] = useState<AdvancedAnalytics | null>(null);
+  const [errors, setErrors] = useState<Partial<Record<Section, boolean>>>({});
   const [loading, setLoading] = useState<boolean>(true);
-  const [timeFilter, setTimeFilter] = useState<'7days' | '30days' | 'all'>('30days');
+  const [timeFilter, setTimeFilter] = useState<TimeFilter>('30days');
 
-  const loadData = async () => {
-    try {
-      setLoading(true);
-      let startTime: string | undefined;
-      let endTime: string | undefined;
-      let weeks = 8;
+  const weekdayLabel = useCallback((d: number) => t(`analytics.dow${d}`), [t]);
 
-      if (timeFilter === '7days') {
-        startTime = dayjs().subtract(7, 'day').startOf('day').toISOString();
-        endTime = dayjs().endOf('day').toISOString();
-        weeks = 4;
-      } else if (timeFilter === '30days') {
-        startTime = dayjs().subtract(30, 'day').startOf('day').toISOString();
-        endTime = dayjs().endOf('day').toISOString();
-        weeks = 8;
-      } else {
-        weeks = 12;
-      }
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    const daysBack = timeFilter === '7days' ? 7 : timeFilter === '30days' ? 30 : ALL_DAYS_BACK;
+    const weeks = timeFilter === '7days' ? 4 : timeFilter === '30days' ? 8 : 24;
+    const startTime = dayjs().subtract(daysBack, 'day').startOf('day').toISOString();
+    const endTime = dayjs().endOf('day').toISOString();
 
-      const [schedulesData, focusData, advanced] = await Promise.all([
-        fetchSchedules({ startTime, endTime }),
-        fetchFocusStats({ startTime, endTime }),
-        fetchAdvancedAnalytics(weeks),
-      ]);
+    // ANL-04: one failing request no longer empties the whole page
+    const [sch, focus, adv] = await Promise.allSettled([
+      fetchSchedules({ startTime, endTime }),
+      fetchFocusStats({ startTime, endTime }),
+      fetchAdvancedAnalytics(weeks),
+    ]);
 
-      setSchedules(schedulesData);
-      setFocusStats(focusData);
-      setAdvancedData(advanced);
-    } catch (err) {
-      console.error('Error fetching analytics schedules:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+    setSchedules(sch.status === 'fulfilled' ? sch.value : []);
+    setFocusStats(focus.status === 'fulfilled' ? focus.value : null);
+    setAdvancedData(adv.status === 'fulfilled' ? adv.value : null);
+    setErrors({
+      schedules: sch.status === 'rejected',
+      focus: focus.status === 'rejected',
+      advanced: adv.status === 'rejected',
+    });
+    [sch, focus, adv].forEach((r) => r.status === 'rejected' && console.error('Analytics request failed:', r.reason));
+    setLoading(false);
+  }, [timeFilter]);
 
   useEffect(() => {
     loadData();
-  }, [timeFilter]);
+  }, [loadData]);
 
   const stats = useMemo(() => {
     let totalHours = 0;
     let completedHours = 0;
     let completedCount = 0;
-    const dayOfWeekMap: { [day: number]: number } = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 0: 0 };
-    const completedDayOfWeekMap: { [day: number]: number } = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 0: 0 };
-    const categoryMap: { [cat: string]: number } = {};
+    const dayOfWeekMap: Record<number, number> = {};
+    const completedDayOfWeekMap: Record<number, number> = {};
+    const categoryMap: Record<string, number> = {};
+    // Cancelled events didn't happen — don't count them (same rule as the server, ANL-01)
+    const counted = schedules.filter((s) => s.status !== 'cancelled');
 
-    schedules.forEach((sch) => {
+    counted.forEach((sch) => {
       const start = new Date(sch.startTime);
       const end = new Date(sch.endTime);
       const durationHours = Math.max(0, (end.getTime() - start.getTime()) / (1000 * 3600));
 
       totalHours += durationHours;
-
-      const cat = sch.category || 'Khác';
+      const cat = sch.category || t('analytics.otherCategory');
       categoryMap[cat] = (categoryMap[cat] || 0) + durationHours;
 
       const dayIndex = start.getDay();
@@ -96,114 +104,96 @@ export const Analytics: React.FC = () => {
       }
     });
 
-    const dayLabels: { [key: number]: string } = {
-      1: 'Thứ 2',
-      2: 'Thứ 3',
-      3: 'Thứ 4',
-      4: 'Thứ 5',
-      5: 'Thứ 6',
-      6: 'Thứ 7',
-      0: 'Chủ Nhật',
-    };
+    const toColumn = (map: Record<number, number>) =>
+      WEEK_ORDER.map((d) => ({ day: weekdayLabel(d), hours: Number((map[d] || 0).toFixed(1)) }));
 
-    const weeklyColumnData = [1, 2, 3, 4, 5, 6, 0].map((d) => ({
-      day: dayLabels[d],
-      hours: Number((dayOfWeekMap[d] || 0).toFixed(1)),
-    }));
-
-    const completedWeeklyColumnData = [1, 2, 3, 4, 5, 6, 0].map((d) => ({
-      day: dayLabels[d],
-      hours: Number((completedDayOfWeekMap[d] || 0).toFixed(1)),
-    }));
-
-    // Find top category
-    let topCat = 'Chưa có';
+    let topCategory = t('analytics.noneYet');
     let maxCatHours = 0;
     Object.entries(categoryMap).forEach(([cat, hrs]) => {
       if (hrs > maxCatHours) {
         maxCatHours = hrs;
-        topCat = cat;
+        topCategory = cat;
       }
     });
 
-    const completionRate = schedules.length > 0
-      ? Number(((completedCount / schedules.length) * 100).toFixed(1))
-      : 0;
-
     return {
       totalHours: Number(totalHours.toFixed(1)),
-      totalCount: schedules.length,
-      topCategory: topCat,
-      weeklyColumnData,
-      completedWeeklyColumnData,
+      totalCount: counted.length,
+      topCategory,
+      weeklyColumnData: toColumn(dayOfWeekMap),
+      completedWeeklyColumnData: toColumn(completedDayOfWeekMap),
       completedCount,
       completedHours: Number(completedHours.toFixed(1)),
-      completionRate,
+      completionRate: counted.length > 0 ? Number(((completedCount / counted.length) * 100).toFixed(1)) : 0,
     };
-  }, [schedules]);
+  }, [schedules, t, weekdayLabel]);
 
-  // Column Chart Configuration
-  const columnConfig = {
-    data: stats.weeklyColumnData,
+  // ---- Chart configs: @ant-design/charts v2 (G2 5) API (ANL-03) ----
+  const hoursTooltip = { items: [{ channel: 'y', valueFormatter: (v: number) => `${v}h` }] };
+
+  const singleColumn = (data: { day: string; hours: number }[], color: string): ColumnConfig => ({
+    data,
     xField: 'day',
     yField: 'hours',
-    label: {
-      position: 'top',
-      style: {
-        fill: '#1890ff',
-        opacity: 0.8,
-      },
-    },
-    color: '#1890ff',
-    columnStyle: {
-      radius: [4, 4, 0, 0],
-    },
-  };
+    theme: chartTheme,
+    style: { fill: color, radiusTopLeft: 4, radiusTopRight: 4 },
+    label: { text: 'hours', textBaseline: 'bottom', fill: color },
+    tooltip: hoursTooltip,
+    axis: { y: { title: t('analytics.hoursAxis') } },
+  });
 
-  // Completed Hours Column Chart Configuration
-  const completedColumnConfig = {
-    data: stats.completedWeeklyColumnData,
-    xField: 'day',
+  const categoryByWeekConfig: ColumnConfig = {
+    data: (advancedData?.categoryDistribution || []).map((d) => ({
+      week: `W${d._id.week}`,
+      category: d._id.category,
+      hours: Number(d.hours.toFixed(1)),
+    })),
+    xField: 'week',
     yField: 'hours',
-    label: {
-      position: 'top',
-      style: {
-        fill: '#52c41a',
-        opacity: 0.8,
-      },
-    },
-    color: '#52c41a',
-    columnStyle: {
-      radius: [4, 4, 0, 0],
-    },
+    colorField: 'category',
+    stack: true,
+    theme: chartTheme,
+    style: { radiusTopLeft: 4, radiusTopRight: 4 },
+    tooltip: hoursTooltip,
+    axis: { y: { title: t('analytics.hoursAxis') } },
   };
 
-  // Focus Category Pie Chart Config
-  const focusPieConfig = {
-    appendPadding: 10,
+  const trendConfig: LineConfig = {
+    data: (advancedData?.completionTrend || []).map((d) => ({
+      week: `W${d.week || d._id.week}`,
+      hours: d.totalHours,
+    })),
+    xField: 'week',
+    yField: 'hours',
+    shapeField: 'smooth',
+    theme: chartTheme,
+    style: { stroke: token.colorPrimary, lineWidth: 2 },
+    point: { shapeField: 'circle', sizeField: 4, style: { fill: token.colorPrimary } },
+    tooltip: hoursTooltip,
+    axis: { y: { title: t('analytics.hoursAxis') } },
+  };
+
+  const focusPieConfig: PieConfig = {
     data: focusStats?.categoryBreakdown || [],
     angleField: 'minutes',
     colorField: 'category',
     radius: 0.8,
-    label: {
-      type: 'outer',
-      content: '{name}: {percentage}',
-    },
-    interactions: [{ type: 'element-active' }],
+    theme: chartTheme,
+    label: { text: 'category', position: 'outside' },
+    tooltip: { items: [{ channel: 'y', valueFormatter: (v: number) => `${v} ${t('analytics.minutesShort')}` }] },
+    legend: { color: { position: 'bottom' } },
   };
+
+  const sectionError = (section: Section) =>
+    errors[section] ? <Alert type="error" showIcon message={t('analytics.sectionError')} style={{ marginBottom: 12 }} /> : null;
+
+  // KPI cards use theme colours so they stay readable in dark mode (UI-01)
+  const kpiCard = (bg: string): React.CSSProperties => ({ background: bg, borderRadius: 10 });
+  const chartCard: React.CSSProperties = { borderRadius: 10, boxShadow: token.boxShadowTertiary };
 
   return (
     <div style={{ padding: '4px' }}>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '20px',
-          flexWrap: 'wrap',
-          gap: '12px',
-        }}
-      >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <Title level={3} style={{ margin: 0 }}>
             {t('analytics.title')}
@@ -211,14 +201,10 @@ export const Analytics: React.FC = () => {
           <Text type="secondary">{t('analytics.subtitle')}</Text>
         </div>
 
-        <Radio.Group
-          value={timeFilter}
-          onChange={(e) => setTimeFilter(e.target.value)}
-          buttonStyle="solid"
-        >
+        <Radio.Group value={timeFilter} onChange={(e) => setTimeFilter(e.target.value)} buttonStyle="solid">
           <Radio.Button value="7days">{t('analytics.7days')}</Radio.Button>
           <Radio.Button value="30days">{t('analytics.30days')}</Radio.Button>
-          <Radio.Button value="all">{t('analytics.all')}</Radio.Button>
+          <Radio.Button value="all">{t('analytics.lastYear')}</Radio.Button>
         </Radio.Group>
       </div>
 
@@ -230,82 +216,75 @@ export const Analytics: React.FC = () => {
         </div>
       ) : (
         <>
+          {sectionError('schedules')}
           {/* Schedule Summary KPI Cards */}
-          <Row gutter={[16, 16]} style={{ marginBottom: '24px' }}>
+          <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
             <Col xs={24} sm={12} md={6}>
-              <Card variant="borderless" style={{ background: '#e6f7ff', borderRadius: '10px' }}>
+              <Card variant="borderless" style={kpiCard(token.colorPrimaryBg)}>
                 <Statistic
                   title={t('analytics.totalScheduleHours')}
                   value={stats.totalHours}
                   suffix="h"
-                  prefix={<ClockCircleOutlined style={{ color: '#1890ff' }} />}
-                  valueStyle={{ color: '#1890ff', fontWeight: 'bold' }}
+                  prefix={<ClockCircleOutlined style={{ color: token.colorPrimary }} />}
+                  valueStyle={{ color: token.colorPrimary, fontWeight: 'bold' }}
                 />
               </Card>
             </Col>
             <Col xs={24} sm={12} md={6}>
-              <Card variant="borderless" style={{ background: '#f6ffed', borderRadius: '10px' }}>
+              <Card variant="borderless" style={kpiCard(token.colorSuccessBg)}>
                 <Statistic
                   title={t('analytics.totalEvents')}
                   value={stats.totalCount}
-                  prefix={<CalendarOutlined style={{ color: '#52c41a' }} />}
-                  valueStyle={{ color: '#52c41a', fontWeight: 'bold' }}
+                  prefix={<CalendarOutlined style={{ color: token.colorSuccess }} />}
+                  valueStyle={{ color: token.colorSuccess, fontWeight: 'bold' }}
                 />
               </Card>
             </Col>
             <Col xs={24} sm={12} md={6}>
-              <Card variant="borderless" style={{ background: '#fff7e6', borderRadius: '10px' }}>
+              <Card variant="borderless" style={kpiCard(token.colorWarningBg)}>
                 <Statistic
                   title={t('analytics.completedEvents')}
                   value={stats.completedCount}
                   suffix={`/ ${stats.totalCount}`}
-                  prefix={<CheckCircleOutlined style={{ color: '#fa8c16' }} />}
-                  valueStyle={{ color: '#fa8c16', fontWeight: 'bold' }}
+                  prefix={<CheckCircleOutlined style={{ color: token.colorWarning }} />}
+                  valueStyle={{ color: token.colorWarning, fontWeight: 'bold' }}
                 />
               </Card>
             </Col>
             <Col xs={24} sm={12} md={6}>
-              <Card variant="borderless" style={{ background: '#f9f0ff', borderRadius: '10px' }}>
+              <Card variant="borderless" style={kpiCard(token.colorInfoBg)}>
                 <Statistic
                   title={t('analytics.completionRate')}
                   value={stats.completionRate}
                   suffix="%"
-                  prefix={<RiseOutlined style={{ color: '#722ed1' }} />}
-                  valueStyle={{ color: '#722ed1', fontWeight: 'bold' }}
+                  prefix={<RiseOutlined style={{ color: token.colorInfo }} />}
+                  valueStyle={{ color: token.colorInfo, fontWeight: 'bold' }}
                 />
               </Card>
             </Col>
           </Row>
 
           {/* Schedule Charts Row */}
-          <Row gutter={[16, 16]} style={{ marginBottom: '32px' }}>
+          <Row gutter={[16, 16]} style={{ marginBottom: 32 }}>
             <Col xs={24} lg={12}>
-              <Card
-                title={t('analytics.weeklyDistribution')}
-                variant="borderless"
-                style={{ borderRadius: '10px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}
-              >
+              <Card title={t('analytics.weeklyDistribution')} variant="borderless" style={chartCard}>
                 {stats.totalCount === 0 ? (
                   <Empty description={t('analytics.noData')} />
                 ) : (
                   <div style={{ height: 300 }}>
-                    <Column {...(columnConfig as any)} />
+                    <Column {...singleColumn(stats.weeklyColumnData, token.colorPrimary)} />
                   </div>
                 )}
               </Card>
             </Col>
 
             <Col xs={24} lg={12}>
-              <Card
-                title={t('analytics.completedHoursWeekly')}
-                variant="borderless"
-                style={{ borderRadius: '10px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}
-              >
+              <Card title={t('analytics.completedHoursWeekly')} variant="borderless" style={chartCard}>
                 {stats.completedCount === 0 ? (
                   <Empty description={t('analytics.noData')} />
                 ) : (
                   <div style={{ height: 300 }}>
-                    <Column {...(completedColumnConfig as any)} />
+                    <Column {...singleColumn(stats.completedWeeklyColumnData, token.colorSuccess)} />
                   </div>
                 )}
               </Card>
@@ -314,129 +293,76 @@ export const Analytics: React.FC = () => {
 
           {/* === Advanced Analytics Section === */}
           <Divider orientation="left" style={{ margin: '24px 0 16px 0' }}>
-            <Title level={4} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', color: '#13c2c2' }}>
-              <HeatMapOutlined /> {t('analytics.advancedTitle', 'Phân tích nâng cao')}
+            <Title level={4} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, color: token.colorPrimary }}>
+              <HeatMapOutlined /> {t('analytics.advancedTitle')}
             </Title>
           </Divider>
+          {sectionError('advanced')}
 
-          {/* Stacked Bar: Category Distribution by Week + KPI Completion Circle */}
-          <Row gutter={[16, 16]} style={{ marginBottom: '24px' }}>
+          <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
             <Col xs={24} lg={16}>
-              <Card
-                title={t('analytics.categoryByWeek', 'Phân bổ giờ theo danh mục (tuần)')}
-                variant="borderless"
-                style={{ borderRadius: '10px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}
-              >
+              <Card title={t('analytics.categoryByWeek')} variant="borderless" style={chartCard}>
                 {!advancedData || advancedData.categoryDistribution.length === 0 ? (
                   <Empty description={t('analytics.noData')} />
                 ) : (
                   <div style={{ height: 320 }}>
-                    <Column
-                      {...({
-                        data: advancedData.categoryDistribution.map((d) => ({
-                          week: `W${d._id.week}`,
-                          category: d._id.category,
-                          hours: Number(d.hours.toFixed(1)),
-                        })),
-                        isStack: true,
-                        xField: 'week',
-                        yField: 'hours',
-                        seriesField: 'category',
-                        label: { position: 'middle', style: { fill: '#fff', fontSize: 10 } },
-                        columnStyle: { radius: [4, 4, 0, 0] },
-                        tooltip: { formatter: (datum: any) => ({ name: datum.category, value: `${datum.hours}h` }) },
-                      } as any)}
-                    />
+                    <Column {...categoryByWeekConfig} />
                   </div>
                 )}
               </Card>
             </Col>
 
             <Col xs={24} lg={8}>
-              <Card
-                title={t('analytics.completionKPI', 'Tỷ lệ hoàn thành')}
-                variant="borderless"
-                style={{ borderRadius: '10px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)', height: '100%' }}
-              >
+              <Card title={t('analytics.completionKPI')} variant="borderless" style={{ ...chartCard, height: '100%' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, paddingTop: 20 }}>
                   <Progress
                     type="dashboard"
                     percent={stats.completionRate}
                     size={160}
-                    strokeColor={{
-                      '0%': '#ff4d4f',
-                      '50%': '#faad14',
-                      '100%': '#52c41a',
-                    }}
+                    strokeColor={{ '0%': token.colorError, '50%': token.colorWarning, '100%': token.colorSuccess }}
                     format={(pct) => (
                       <div style={{ textAlign: 'center' }}>
                         <div style={{ fontSize: 28, fontWeight: 'bold' }}>{pct}%</div>
-                        <div style={{ fontSize: 12, color: '#8c8c8c' }}>
+                        <div style={{ fontSize: 12, color: token.colorTextSecondary }}>
                           {stats.completedCount}/{stats.totalCount}
                         </div>
                       </div>
                     )}
                   />
                   <Text type="secondary" style={{ textAlign: 'center', fontSize: 13 }}>
-                    {t('analytics.completionKPIDesc', 'Sự kiện hoàn thành / Tổng số sự kiện')}
+                    {t('analytics.completionKPIDesc')}
                   </Text>
                 </div>
               </Card>
             </Col>
           </Row>
 
-          {/* Line Chart: Weekly Hours Trend + Heatmap */}
-          <Row gutter={[16, 16]} style={{ marginBottom: '32px' }}>
+          <Row gutter={[16, 16]} style={{ marginBottom: 32 }}>
             <Col xs={24} lg={12}>
-              <Card
-                title={t('analytics.weeklyTrend', 'Xu hướng giờ làm việc')}
-                variant="borderless"
-                style={{ borderRadius: '10px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}
-              >
+              <Card title={t('analytics.weeklyTrend')} variant="borderless" style={chartCard}>
                 {!advancedData || advancedData.completionTrend.length === 0 ? (
                   <Empty description={t('analytics.noData')} />
                 ) : (
                   <div style={{ height: 300 }}>
-                    <Line
-                      {...({
-                        data: advancedData.completionTrend.map((d) => ({
-                          week: `W${d.week || d._id.week}`,
-                          hours: d.totalHours,
-                        })),
-                        xField: 'week',
-                        yField: 'hours',
-                        smooth: true,
-                        point: { size: 4, shape: 'circle' },
-                        color: '#1890ff',
-                        area: { style: { fill: 'l(270) 0:#ffffff 1:#1890ff33' } },
-                        yAxis: { title: { text: 'Giờ' } },
-                        tooltip: { formatter: (datum: any) => ({ name: 'Giờ', value: `${datum.hours}h` }) },
-                      } as any)}
-                    />
+                    <Line {...trendConfig} />
                   </div>
                 )}
               </Card>
             </Col>
 
             <Col xs={24} lg={12}>
-              <Card
-                title={t('analytics.busyHeatmap', 'Biểu đồ nhiệt hoạt động (Thứ × Giờ)')}
-                variant="borderless"
-                style={{ borderRadius: '10px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}
-              >
+              <Card title={t('analytics.busyHeatmap')} variant="borderless" style={chartCard}>
                 {!advancedData || advancedData.heatmapData.length === 0 ? (
                   <Empty description={t('analytics.noData')} />
                 ) : (
                   <div style={{ overflowX: 'auto' }}>
                     {(() => {
-                      const dayLabelsMap: Record<number, string> = {
-                        1: 'CN', 2: 'T2', 3: 'T3', 4: 'T4', 5: 'T5', 6: 'T6', 7: 'T7',
-                      };
+                      // Server dayOfWeek: 1 = Sunday … 7 = Saturday (Mongo convention)
+                      const label = (d: number) => weekdayLabel(d - 1);
                       const grid: Record<string, number> = {};
                       let maxCount = 1;
                       advancedData.heatmapData.forEach((d) => {
-                        const key = `${d._id.dayOfWeek}-${d._id.hour}`;
-                        grid[key] = d.count;
+                        grid[`${d._id.dayOfWeek}-${d._id.hour}`] = d.count;
                         if (d.count > maxCount) maxCount = d.count;
                       });
                       const hours = Array.from({ length: 24 }, (_, i) => i);
@@ -447,7 +373,7 @@ export const Analytics: React.FC = () => {
                             <tr>
                               <th style={{ width: 30, padding: 2 }} />
                               {hours.map((h) => (
-                                <th key={h} style={{ padding: '2px 1px', textAlign: 'center', color: '#8c8c8c', fontWeight: 400 }}>
+                                <th key={h} style={{ padding: '2px 1px', textAlign: 'center', color: token.colorTextTertiary, fontWeight: 400 }}>
                                   {h}
                                 </th>
                               ))}
@@ -456,29 +382,15 @@ export const Analytics: React.FC = () => {
                           <tbody>
                             {days.map((d) => (
                               <tr key={d}>
-                                <td style={{ padding: '2px 4px', fontWeight: 500, color: '#595959' }}>
-                                  {dayLabelsMap[d]}
-                                </td>
+                                <td style={{ padding: '2px 4px', fontWeight: 500, color: token.colorTextSecondary }}>{label(d)}</td>
                                 {hours.map((h) => {
                                   const count = grid[`${d}-${h}`] || 0;
                                   const intensity = count / maxCount;
-                                  const bg = count === 0
-                                    ? '#f5f5f5'
-                                    : `rgba(24, 144, 255, ${0.15 + intensity * 0.85})`;
+                                  const bg = count === 0 ? token.colorFillQuaternary : `rgba(24, 144, 255, ${0.15 + intensity * 0.85})`;
                                   return (
                                     <td key={h} style={{ padding: 1 }}>
-                                      <Tooltip title={`${dayLabelsMap[d]} ${h}:00 — ${count} sự kiện`}>
-                                        <div
-                                          style={{
-                                            width: '100%',
-                                            aspectRatio: '1',
-                                            minWidth: 14,
-                                            minHeight: 14,
-                                            borderRadius: 3,
-                                            background: bg,
-                                            cursor: 'pointer',
-                                          }}
-                                        />
+                                      <Tooltip title={t('analytics.heatCell', { day: label(d), hour: h, count })}>
+                                        <div style={{ width: '100%', aspectRatio: '1', minWidth: 14, minHeight: 14, borderRadius: 3, background: bg, cursor: 'pointer' }} />
                                       </Tooltip>
                                     </td>
                                   );
@@ -497,45 +409,42 @@ export const Analytics: React.FC = () => {
 
           {/* Pomodoro Focus Analytics Section */}
           <Divider orientation="left" style={{ margin: '24px 0 16px 0' }}>
-            <Title level={4} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', color: '#ff4d4f' }}>
+            <Title level={4} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, color: token.colorError }}>
               <FireOutlined /> {t('analytics.pomodoroTitle')}
             </Title>
           </Divider>
+          {sectionError('focus')}
 
-          <Row gutter={[16, 16]} style={{ marginBottom: '24px' }}>
+          <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
             <Col xs={24} sm={8}>
-              <Card variant="borderless" style={{ background: '#fff2e8', borderRadius: '10px', border: '1px solid #ffbb96' }}>
+              <Card variant="borderless" style={kpiCard(token.colorErrorBg)}>
                 <Statistic
                   title={t('analytics.totalFocusTime')}
                   value={focusStats?.totalFocusHours || 0}
                   suffix="h"
-                  prefix={<FireOutlined style={{ color: '#ff4d4f' }} />}
-                  valueStyle={{ color: '#ff4d4f', fontWeight: 'bold' }}
+                  prefix={<FireOutlined style={{ color: token.colorError }} />}
+                  valueStyle={{ color: token.colorError, fontWeight: 'bold' }}
                 />
               </Card>
             </Col>
             <Col xs={24} sm={8}>
-              <Card variant="borderless" style={{ background: '#f6ffed', borderRadius: '10px', border: '1px solid #b7eb8f' }}>
+              <Card variant="borderless" style={kpiCard(token.colorSuccessBg)}>
                 <Statistic
                   title={t('analytics.completedSessions')}
                   value={focusStats?.totalSessions || 0}
-                  prefix={<CheckCircleOutlined style={{ color: '#52c41a' }} />}
-                  valueStyle={{ color: '#52c41a', fontWeight: 'bold' }}
+                  prefix={<CheckCircleOutlined style={{ color: token.colorSuccess }} />}
+                  valueStyle={{ color: token.colorSuccess, fontWeight: 'bold' }}
                 />
               </Card>
             </Col>
             <Col xs={24} sm={8}>
-              <Card variant="borderless" style={{ background: '#fff7e6', borderRadius: '10px', border: '1px solid #ffd591' }}>
+              <Card variant="borderless" style={kpiCard(token.colorWarningBg)}>
                 <Statistic
                   title={t('analytics.avgSessionLength')}
-                  value={
-                    focusStats && focusStats.totalSessions > 0
-                      ? Math.round(focusStats.totalFocusMinutes / focusStats.totalSessions)
-                      : 0
-                  }
+                  value={focusStats && focusStats.totalSessions > 0 ? Math.round(focusStats.totalFocusMinutes / focusStats.totalSessions) : 0}
                   suffix="m"
-                  prefix={<TrophyOutlined style={{ color: '#fa8c16' }} />}
-                  valueStyle={{ color: '#fa8c16', fontWeight: 'bold' }}
+                  prefix={<TrophyOutlined style={{ color: token.colorWarning }} />}
+                  valueStyle={{ color: token.colorWarning, fontWeight: 'bold' }}
                 />
               </Card>
             </Col>
@@ -543,43 +452,35 @@ export const Analytics: React.FC = () => {
 
           <Row gutter={[16, 16]}>
             <Col xs={24} lg={12}>
-              <Card
-                title={t('analytics.focusCategoryDistribution')}
-                variant="borderless"
-                style={{ borderRadius: '10px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}
-              >
+              <Card title={t('analytics.focusCategoryDistribution')} variant="borderless" style={chartCard}>
                 {!focusStats || focusStats.categoryBreakdown.length === 0 ? (
                   <Empty description={t('analytics.noFocusData')} />
                 ) : (
                   <div style={{ height: 280 }}>
-                    <Pie {...(focusPieConfig as any)} />
+                    <Pie {...focusPieConfig} />
                   </div>
                 )}
               </Card>
             </Col>
 
             <Col xs={24} lg={12}>
-              <Card
-                title={t('analytics.focusDetailTable')}
-                variant="borderless"
-                style={{ borderRadius: '10px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}
-              >
+              <Card title={t('analytics.focusDetailTable')} variant="borderless" style={chartCard}>
                 {!focusStats || focusStats.categoryBreakdown.length === 0 ? (
                   <Empty description={t('analytics.noFocusData')} />
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '10px 0' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '10px 0' }}>
                     {focusStats.categoryBreakdown.map((item) => {
                       const totalMin = focusStats.totalFocusMinutes || 1;
                       const pct = Math.round((item.minutes / totalMin) * 100);
                       return (
                         <div key={item.category}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                             <Text strong>{item.category}</Text>
                             <Text type="secondary">
                               {item.minutes}m ({item.hours}h)
                             </Text>
                           </div>
-                          <Progress percent={pct} strokeColor="#ff4d4f" status="active" />
+                          <Progress percent={pct} strokeColor={token.colorError} status="active" />
                         </div>
                       );
                     })}

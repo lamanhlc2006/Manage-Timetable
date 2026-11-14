@@ -1,23 +1,23 @@
-// v2: API responses moved out of this cache into per-user caches (PWA-01);
-// bumping the name makes `activate` drop the old shared cache.
-const CACHE_NAME = 'timetable-v2';
+// SW_VERSION and PRECACHE_ASSETS are filled in by the build (vite.config.ts swManifestPlugin):
+// every deploy gets its own static cache, the previous one is deleted on activate (PWA-06).
+const SW_VERSION = '__SW_VERSION__';
+const PRECACHE_ASSETS = /*__PRECACHE_ASSETS__*/ [];
+
+const STATIC_CACHE = `timetable-static-${SW_VERSION}`;
 const API_CACHE_PREFIX = 'timetable-api-';
 
 // Only these read endpoints are kept for offline viewing. Never auth, share links, feeds.
 const CACHEABLE_API = [/^\/api\/schedules(\/search|\/upcoming)?$/, /^\/api\/categories$/, /^\/api\/tags$/, /^\/api\/notifications$/];
 
-/** User id from the request's Bearer JWT (payload `{ id }`), or null when anonymous. */
+const APP_SHELL = ['/', '/index.html', '/manifest.json', '/favicon.svg'];
+
+/**
+ * Whose cache an API response belongs to (PWA-01). The page sends its user id in
+ * X-Client-User (the access token is an httpOnly cookie the SW can't read, AUTH-05).
+ */
 const getUserIdFromRequest = (request) => {
-  const auth = request.headers.get('Authorization') || '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-  const payload = token.split('.')[1];
-  if (!payload) return null;
-  try {
-    const json = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
-    return json && json.id ? String(json.id) : null;
-  } catch (e) {
-    return null;
-  }
+  const id = request.headers.get('X-Client-User');
+  return id && /^[a-zA-Z0-9_-]{1,64}$/.test(id) ? id : null;
 };
 
 const offlineResponse = () =>
@@ -25,41 +25,37 @@ const offlineResponse = () =>
     status: 503,
     headers: { 'Content-Type': 'application/json' },
   });
-const STATIC_ASSETS = [
-  '/',
-  '/index.html',
-  '/manifest.json',
-  '/favicon.svg',
-];
 
-// Install Event - Pre-cache essential static assets
+// Install: precache the app shell and this build's hashed assets
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_ASSETS);
-    })
+    caches.open(STATIC_CACHE).then((cache) => cache.addAll([...APP_SHELL, ...PRECACHE_ASSETS]))
   );
   self.skipWaiting();
 });
 
-// Activate Event - Clean old caches
+// Activate: drop static caches of older builds (they grew with every deploy, PWA-06)
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames.map((name) => {
-          if (name !== CACHE_NAME && !name.startsWith(API_CACHE_PREFIX)) {
-            return caches.delete(name);
-          }
-          return null;
-        })
-      );
-    })
+    caches.keys().then((cacheNames) =>
+      Promise.all(
+        cacheNames.map((name) =>
+          name !== STATIC_CACHE && !name.startsWith(API_CACHE_PREFIX) ? caches.delete(name) : null
+        )
+      )
+    )
   );
   self.clients.claim();
 });
 
-// Fetch Event - Caching strategies
+const putInCache = (cacheName, request, response) => {
+  if (response && response.status === 200) {
+    const copy = response.clone();
+    caches.open(cacheName).then((cache) => cache.put(request, copy));
+  }
+  return response;
+};
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   let url;
@@ -86,13 +82,7 @@ self.addEventListener('fetch', (event) => {
     const userCache = API_CACHE_PREFIX + userId;
     event.respondWith(
       fetch(request)
-        .then((response) => {
-          if (response.status === 200) {
-            const responseClone = response.clone();
-            caches.open(userCache).then((cache) => cache.put(request, responseClone));
-          }
-          return response;
-        })
+        .then((response) => putInCache(userCache, request, response))
         .catch(() =>
           caches.open(userCache)
             .then((cache) => cache.match(request))
@@ -102,21 +92,42 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static Assets & Navigation Strategy: Stale-While-Revalidate
-  event.respondWith(
-    caches.match(request).then((cachedResponse) => {
-      const fetchPromise = fetch(request)
-        .then((networkResponse) => {
-          if (networkResponse.status === 200) {
-            const responseClone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, responseClone));
-          }
-          return networkResponse;
-        })
-        .catch(() => cachedResponse);
+  // Page navigations: network first so a deploy shows up immediately; offline, any
+  // route (/dashboard, /groups…) falls back to the cached app shell (PWA-06, PWA-07)
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request)
+        .then((response) => putInCache(STATIC_CACHE, '/index.html', response))
+        .catch(() =>
+          caches.open(STATIC_CACHE)
+            .then((cache) => cache.match('/index.html'))
+            .then((cached) => cached || offlineResponse())
+        )
+    );
+    return;
+  }
 
-      return cachedResponse || fetchPromise;
-    })
+  // Hashed build assets never change: cache first
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches.open(STATIC_CACHE)
+        .then((cache) => cache.match(request))
+        .then((cached) => cached || fetch(request).then((response) => putInCache(STATIC_CACHE, request, response)))
+        .catch(offlineResponse)
+    );
+    return;
+  }
+
+  // Other static files: stale-while-revalidate, always resolving to a Response (PWA-07)
+  event.respondWith(
+    caches.open(STATIC_CACHE)
+      .then((cache) => cache.match(request))
+      .then((cached) => {
+        const network = fetch(request)
+          .then((response) => putInCache(STATIC_CACHE, request, response))
+          .catch(() => cached || offlineResponse());
+        return cached || network;
+      })
   );
 });
 
@@ -154,20 +165,20 @@ self.addEventListener('push', (event) => {
   event.waitUntil(self.registration.showNotification(data.title, options));
 });
 
-// Notification Click Listener
+// Notification Click Listener: reuse an open tab of the app and navigate it
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const urlToOpen = event.notification.data || '/';
+  const target = new URL(event.notification.data || '/', self.location.origin);
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
       for (const client of windowClients) {
-        if (client.url === urlToOpen && 'focus' in client) {
-          return client.focus();
+        if (new URL(client.url).origin === target.origin && 'focus' in client) {
+          return client.focus().then((c) => (c && 'navigate' in c ? c.navigate(target.href) : c));
         }
       }
       if (clients.openWindow) {
-        return clients.openWindow(urlToOpen);
+        return clients.openWindow(target.href);
       }
     })
   );

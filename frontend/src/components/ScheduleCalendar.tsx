@@ -1,5 +1,7 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Modal, Button, message, notification, Space, Tag, Tooltip, Spin } from 'antd';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { Modal, Button, message, notification, Space, Tag, Tooltip, Spin, theme, Dropdown } from 'antd';
+import { findConflictIds, withAlpha, normalizeHex } from '../utils/calendarEvents';
+import { useIsMobile } from '../utils/useIsMobile';
 import dayjs from 'dayjs';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { ScheduleEvent, CreateScheduleInput, patchScheduleTime } from '../services/scheduleService';
@@ -16,6 +18,9 @@ import {
   BarChartOutlined,
   ShareAltOutlined,
   AppstoreOutlined,
+  UploadOutlined,
+  TagsOutlined,
+  MoreOutlined,
 } from '@ant-design/icons';
 import { PomodoroModal } from './PomodoroModal';
 import { TimelineView } from './TimelineView';
@@ -68,6 +73,9 @@ interface ScheduleCalendarProps {
   defaultGroupId?: string | null;
   /** Owner/editor viewing a group calendar may edit every event in it (GRP-02) */
   canEditGroupEvents?: boolean;
+  /** Event to open in the detail view, e.g. from a notification (CAL-10) */
+  focusEvent?: ScheduleEvent | null;
+  onFocusEventHandled?: () => void;
 }
 
 export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
@@ -83,8 +91,12 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
   groupOptions = [],
   defaultGroupId = null,
   canEditGroupEvents = false,
+  focusEvent = null,
+  onFocusEventHandled,
 }) => {
   const { t } = useTranslation();
+  const { token } = theme.useToken();
+  const isMobile = useIsMobile();
   const calendarRef = useRef<FullCalendar>(null);
   const searchInputRef = useRef<any>(null);
 
@@ -265,31 +277,18 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
   }, { enableOnFormTags: false });
 
   // ============ Map Schedules to FullCalendar Events ============
-  // Detect overlapping events for visual conflict highlighting
-  const conflictIds = new Set<string>();
-  for (let i = 0; i < schedules.length; i++) {
-    const a = schedules[i];
-    const aStart = new Date(a.startTime).getTime();
-    const aEnd = new Date(a.endTime).getTime();
-    for (let j = i + 1; j < schedules.length; j++) {
-      const b = schedules[j];
-      const bStart = new Date(b.startTime).getTime();
-      const bEnd = new Date(b.endTime).getTime();
-      if (aStart < bEnd && aEnd > bStart) {
-        conflictIds.add(a._id);
-        conflictIds.add(b._id);
-      }
-    }
-  }
+  // Memoized so FullCalendar only re-renders when the data or theme actually change (CAL-08)
+  const conflictIds = useMemo(() => findConflictIds(schedules), [schedules]);
 
-  const events = schedules.map((schedule) => ({
+  const events = useMemo(() => schedules.map((schedule) => ({
     id: schedule._id,
     title: schedule.status === 'completed' ? `✅ ${schedule.title}` : schedule.title,
     start: schedule.startTime,
     end: schedule.endTime,
-    backgroundColor: schedule.isException ? `${schedule.color}44` : `${schedule.color}22`,
-    borderColor: conflictIds.has(schedule._id) ? '#f5222d' : schedule.color,
-    textColor: '#262626',
+    backgroundColor: withAlpha(schedule.color, schedule.isException ? 0.27 : 0.13),
+    borderColor: conflictIds.has(schedule._id) ? token.colorError : normalizeHex(schedule.color),
+    // Theme text colour so events stay readable in dark mode (UI-01)
+    textColor: token.colorText,
     classNames: conflictIds.has(schedule._id) ? ['fc-event-conflict'] : [],
     allDay: schedule.isAllDay || false,
     extendedProps: {
@@ -307,7 +306,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
       group: schedule.group,
       hasConflict: conflictIds.has(schedule._id),
     },
-  }));
+  })), [schedules, conflictIds, token.colorError, token.colorText]);
 
   // ============ Event Handlers ============
   const handleOpenQuickAddModal = () => {
@@ -345,13 +344,13 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
                 {err.response.data.conflicts.map((conflict: any) => (
                   <li key={conflict._id} style={{ marginBottom: '8px' }}>
                     <strong style={{ color: conflict.color }}>{conflict.title}</strong>
-                    <div style={{ fontSize: '11px', color: '#666' }}>
+                    <div style={{ fontSize: '11px', color: 'var(--app-text-secondary)' }}>
                       {dayjs(conflict.startTime).format('HH:mm DD/MM/YYYY')} - {dayjs(conflict.endTime).format('HH:mm DD/MM/YYYY')}
                     </div>
                   </li>
                 ))}
               </ul>
-              <p style={{ marginTop: '12px', color: '#666' }}>
+              <p style={{ marginTop: '12px', color: 'var(--app-text-secondary)' }}>
                 {t('calendar.conflictBlockedHint', 'Vui lòng chọn khung giờ khác để tránh trùng lịch.')}
               </p>
             </div>
@@ -369,6 +368,16 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
     setModalMode('view');
     setIsModalVisible(true);
   };
+
+  // CAL-10: jump to the event's date and open its details
+  useEffect(() => {
+    if (!focusEvent) return;
+    calendarRef.current?.getApi().gotoDate(focusEvent.startTime);
+    setSelectedEvent(focusEvent);
+    setModalMode('view');
+    setIsModalVisible(true);
+    onFocusEventHandled?.();
+  }, [focusEvent, onFocusEventHandled]);
 
   const handleOpenCreateModal = (date?: dayjs.Dayjs) => {
     const day = date || dayjs();
@@ -390,7 +399,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
   };
 
   // Form submit for Create/Edit
-  const handleFormSubmit = async (values: any, mode: 'create' | 'edit') => {
+  const handleFormSubmit = async (values: any, mode: 'create' | 'edit', options?: { force?: boolean }) => {
     const [startDayjs, endDayjs] = values.range;
     if (startDayjs.isAfter(endDayjs) || startDayjs.isSame(endDayjs)) {
       message.error(t('calendar.startTimeBeforeEndTime'));
@@ -442,36 +451,9 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
       setIsModalVisible(false);
     };
 
-    try {
-      await executeSave(false);
-    } catch (err: any) {
-      if (err.response?.status === 409 && err.response.data?.conflicts) {
-        Modal.warning({
-          title: t('calendar.conflictWarningTitle'),
-          content: (
-            <div>
-              <p>{t('calendar.conflictBlockedMsg', 'Không thể lưu sự kiện vì bị trùng lịch với:')}</p>
-              <ul style={{ paddingLeft: '16px', listStyleType: 'disc', maxHeight: '180px', overflowY: 'auto' }}>
-                {err.response.data.conflicts.map((conflict: any) => (
-                  <li key={conflict._id} style={{ marginBottom: '8px' }}>
-                    <strong style={{ color: conflict.color }}>{conflict.title}</strong>
-                    <div style={{ fontSize: '11px', color: '#666' }}>
-                      {dayjs(conflict.startTime).format('HH:mm DD/MM/YYYY')} - {dayjs(conflict.endTime).format('HH:mm DD/MM/YYYY')}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-              <p style={{ marginTop: '12px', color: '#666' }}>
-                {t('calendar.conflictBlockedHint', 'Vui lòng chọn khung giờ khác để tránh trùng lịch.')}
-              </p>
-            </div>
-          ),
-          okText: t('common.understood', 'Đã hiểu'),
-        });
-      } else {
-        throw err;
-      }
-    }
+    // A 409 is not handled here: it propagates to EventFormModal, which lists the
+    // conflicts, offers the suggested free slot and a "save anyway" (CAL-06, CAL-22)
+    await executeSave(!!options?.force);
   };
 
   // Recurrence action handlers
@@ -708,20 +690,33 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
     }
   };
 
+  // Toolbar actions besides "create": buttons on desktop, a menu on phones (UI-02)
+  const secondaryActions: { key: string; icon: React.ReactNode; label: string; onClick: () => void; active?: boolean }[] = [
+    { key: 'quick', icon: <PlusOutlined />, label: t('calendar.quickAdd'), onClick: handleOpenQuickAddModal },
+    { key: 'import', icon: <UploadOutlined />, label: t('calendar.importIcs'), onClick: () => setIsImportModalVisible(true) },
+    { key: 'export', icon: <DownloadOutlined />, label: t('calendar.exportData'), onClick: () => setIsExportModalVisible(true) },
+    ...(isAdmin ? [{ key: 'categories', icon: <TagsOutlined />, label: t('calendar.manageCategories'), onClick: () => setIsCategoryModalVisible(true) }] : []),
+    { key: 'timeline', icon: <BarChartOutlined />, label: t('calendar.timeline'), onClick: () => setShowTimeline((v) => !v), active: showTimeline },
+    { key: 'share', icon: <ShareAltOutlined />, label: t('share.shareButton', 'Chia sẻ'), onClick: () => setShowShareModal(true) },
+    { key: 'templates', icon: <AppstoreOutlined />, label: t('template.button', 'Templates'), onClick: () => setShowTemplateModal(true) },
+  ];
+
   // ============ Custom CSS ============
   const customStyles = `
     .fc { font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important; font-size: 13.5px !important; }
     .fc .fc-toolbar { margin-bottom: 20px !important; }
-    .fc .fc-toolbar-title { font-size: 1.25rem !important; font-weight: 700 !important; color: #1f2937 !important; }
-    .fc .fc-button-primary { background-color: #ffffff !important; border: 1px solid #d9d9d9 !important; color: #1f2937 !important; font-weight: 500 !important; border-radius: 6px !important; transition: all 0.2s !important; }
+    .fc .fc-toolbar-title { font-size: 1.25rem !important; font-weight: 700 !important; color: var(--app-text) !important; }
+    .fc .fc-button-primary { background-color: var(--app-bg-container) !important; border: 1px solid var(--app-border) !important; color: var(--app-text) !important; font-weight: 500 !important; border-radius: 6px !important; transition: all 0.2s !important; }
     .fc .fc-button-primary:hover { border-color: #1890ff !important; color: #1890ff !important; }
     .fc .fc-button-primary.fc-button-active, .fc .fc-button-primary:active { background-color: #1890ff !important; border-color: #1890ff !important; color: white !important; }
-    .fc .fc-daygrid-day:hover { background: #fafafa !important; }
+    .fc .fc-daygrid-day:hover { background: var(--app-fill-alter) !important; }
     .fc .fc-event { border-radius: 4px !important; border-left-width: 3px !important; padding: 2px 4px !important; cursor: pointer !important; transition: transform 0.1s ease, box-shadow 0.1s ease !important; }
     .fc .fc-event:hover { transform: scale(1.02); box-shadow: 0 2px 8px rgba(0,0,0,0.12) !important; }
     .fc .fc-now-indicator { border: none !important; background: linear-gradient(90deg, #ff4d4f 0%, transparent 100%) !important; height: 2px !important; }
-    .fc .fc-list-event:hover td { background-color: #e6f7ff !important; }
-    .fc .fc-day-today { background-color: #e6f7ff22 !important; }
+    .fc .fc-list-event:hover td { background-color: var(--app-primary-bg) !important; }
+    .fc .fc-day-today { background-color: var(--app-primary-bg) !important; }
+    .fc .fc-list-day-cushion, .fc .fc-col-header-cell { background: var(--app-fill-alter) !important; }
+    .fc .fc-scrollgrid, .fc td, .fc th { border-color: var(--app-border-secondary) !important; }
   `;
 
   // Tag filter bar handlers
@@ -774,47 +769,34 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
           </Tooltip>
         </div>
 
-        <Space wrap size="small">
-          <Button icon={<DownloadOutlined />} onClick={() => setIsImportModalVisible(true)} style={{ borderRadius: '6px' }}>
-            Import .ics
-          </Button>
-          <Button icon={<DownloadOutlined />} onClick={() => setIsExportModalVisible(true)} style={{ borderRadius: '6px' }}>
-            Xuất dữ liệu
-          </Button>
-          {isAdmin && (
-            <Button onClick={() => setIsCategoryModalVisible(true)} style={{ borderRadius: '6px' }}>
-              {t('calendar.manageCategories')}
+        {isMobile ? (
+          // UI-02: on phones only "create" stays visible, everything else goes into a menu
+          <Space size="small">
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => handleOpenCreateModal()} style={{ borderRadius: '6px' }}>
+              {t('calendar.createEvent')}
             </Button>
-          )}
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => handleOpenCreateModal()} style={{ borderRadius: '6px' }}>
-            {t('calendar.createEvent')}
-          </Button>
-          <Button icon={<PlusOutlined />} onClick={handleOpenQuickAddModal} style={{ borderRadius: '6px' }}>
-            Quick Add
-          </Button>
-          <Button
-            icon={<BarChartOutlined />}
-            type={showTimeline ? 'primary' : 'default'}
-            onClick={() => setShowTimeline(!showTimeline)}
-            style={{ borderRadius: '6px' }}
-          >
-            Timeline
-          </Button>
-          <Button
-            icon={<ShareAltOutlined />}
-            onClick={() => setShowShareModal(true)}
-            style={{ borderRadius: '6px' }}
-          >
-            {t('share.shareButton', 'Chia sẻ')}
-          </Button>
-          <Button
-            icon={<AppstoreOutlined />}
-            onClick={() => setShowTemplateModal(true)}
-            style={{ borderRadius: '6px' }}
-          >
-            {t('template.button', 'Templates')}
-          </Button>
-        </Space>
+            <Dropdown
+              trigger={['click']}
+              menu={{
+                items: secondaryActions.map((a) => ({ key: a.key, icon: a.icon, label: a.label })),
+                onClick: ({ key }) => secondaryActions.find((a) => a.key === key)?.onClick(),
+              }}
+            >
+              <Button icon={<MoreOutlined />} aria-label={t('calendar.moreActions')} style={{ borderRadius: '6px' }} />
+            </Dropdown>
+          </Space>
+        ) : (
+          <Space wrap size="small">
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => handleOpenCreateModal()} style={{ borderRadius: '6px' }}>
+              {t('calendar.createEvent')}
+            </Button>
+            {secondaryActions.map((a) => (
+              <Button key={a.key} icon={a.icon} type={a.active ? 'primary' : 'default'} onClick={a.onClick} style={{ borderRadius: '6px' }}>
+                {a.label}
+              </Button>
+            ))}
+          </Space>
+        )}
       </div>
 
       {/* Tag Filter Bar */}
@@ -836,13 +818,19 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
           }}
         />
       ) : (
-      <div style={{ background: '#ffffff', padding: '16px', borderRadius: '12px', border: '1px solid #f0f0f0', position: 'relative', minHeight: '650px' }}>
+      <div style={{ background: 'var(--app-bg-container)', padding: '16px', borderRadius: '12px', border: '1px solid var(--app-border-secondary)', position: 'relative', minHeight: '650px' }}>
         <Spin spinning={loading} tip={t('common.loading')}>
           <FullCalendar
             ref={calendarRef}
             plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin, listPlugin]}
             initialView="dayGridMonth"
-            headerToolbar={{ left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,timeGridDay,listWeek' }}
+            headerToolbar={
+              isMobile
+                ? { left: 'prev,next', center: 'title', right: 'today' }
+                : { left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,timeGridDay,listWeek' }
+            }
+            // UI-02: view switcher on its own row on phones instead of overflowing
+            footerToolbar={isMobile ? { center: 'dayGridMonth,timeGridDay,listWeek' } : false}
             buttonText={{ today: t('calendar.today'), month: t('calendar.monthView'), week: t('calendar.weekView'), day: t('calendar.dayView'), list: t('common.all') }}
             allDaySlot={true}
             allDayText="Cả ngày"
@@ -956,7 +944,6 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
       <ExportModal
         visible={isExportModalVisible}
         onClose={() => setIsExportModalVisible(false)}
-        schedules={schedules}
       />
 
       <React.Suspense fallback={null}>

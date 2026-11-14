@@ -1,7 +1,25 @@
-import { google } from 'googleapis';
+import cron from 'node-cron';
+import { google, calendar_v3 } from 'googleapis';
 import { User } from '../models/User';
 import { Schedule } from '../models/Schedule';
 import { encrypt, decrypt } from '../utils/crypto';
+import { buildRRule, buildExdates } from '../utils/icsExport';
+import { getUserTimezone, toZonedDateKey, zonedTimeToUtc } from '../utils/timezone';
+import { emitSchedulesChanged } from '../config/socket';
+
+/**
+ * Google Calendar two-way sync (INT-04).
+ *
+ * Local → Google: a local change marks the event "dirty" (`syncedWithGoogle=false`, see
+ * the Schedule pre-save hook); a local delete queues its Google id in
+ * `User.googlePendingDeletes`. A sync pushes dirty events (series with RRULE/EXDATE) and
+ * the queued deletes.
+ * Google → local: incremental `events.list({ syncToken, showDeleted })` over every page;
+ * HTTP 410 (token expired) falls back to a full window sync.
+ * Conflicts: a local event with unpushed changes wins (it is pushed); otherwise the
+ * remote version is applied only when Google's `updated` is newer than what we last saw.
+ * Auto-sync: every 15 minutes for users with sync enabled, plus "Sync now".
+ */
 
 const getOAuth2Client = () => {
   const clientId = process.env.GOOGLE_CLIENT_ID;
@@ -75,17 +93,150 @@ export const getAuthenticatedCalendarClient = async (userId: string) => {
   // Auto token refresh event listener
   oauth2Client.on('tokens', async (newTokens) => {
     if (user.googleTokens) {
-      user.googleTokens = {
-        access_token: newTokens.access_token ? encrypt(newTokens.access_token) : user.googleTokens.access_token,
-        refresh_token: newTokens.refresh_token ? encrypt(newTokens.refresh_token) : user.googleTokens.refresh_token,
-        expiry_date: newTokens.expiry_date || user.googleTokens.expiry_date,
-        token_type: newTokens.token_type || user.googleTokens.token_type,
-      };
-      await user.save();
+      await User.updateOne(
+        { _id: user._id },
+        {
+          $set: {
+            'googleTokens.access_token': newTokens.access_token ? encrypt(newTokens.access_token) : user.googleTokens.access_token,
+            'googleTokens.refresh_token': newTokens.refresh_token ? encrypt(newTokens.refresh_token) : user.googleTokens.refresh_token,
+            'googleTokens.expiry_date': newTokens.expiry_date || user.googleTokens.expiry_date,
+            'googleTokens.token_type': newTokens.token_type || user.googleTokens.token_type,
+          },
+        }
+      );
     }
   });
 
   return google.calendar({ version: 'v3', auth: oauth2Client });
+};
+
+// ---------------------------------------------------------------------------
+// Pure mapping helpers (unit-tested)
+// ---------------------------------------------------------------------------
+
+const DAY_MS = 24 * 3600 * 1000;
+
+/** Next calendar day of a YYYY-MM-DD key. */
+const nextDayKey = (key: string): string => {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d) + DAY_MS).toISOString().slice(0, 10);
+};
+
+/** Local schedule → Google event body (all-day as dates, series with RRULE/EXDATE). */
+export const toGoogleEvent = (schedule: any, timeZone: string): calendar_v3.Schema$Event => {
+  const start = new Date(schedule.startTime);
+  const end = new Date(schedule.endTime);
+  const body: calendar_v3.Schema$Event = {
+    summary: schedule.title,
+    description: schedule.description || '',
+  };
+
+  if (schedule.isAllDay) {
+    // Google's all-day end date is exclusive
+    body.start = { date: toZonedDateKey(start, timeZone) };
+    body.end = { date: nextDayKey(toZonedDateKey(end, timeZone)) };
+  } else {
+    // timeZone is required by Google for recurring events and harmless otherwise
+    body.start = { dateTime: start.toISOString(), timeZone };
+    body.end = { dateTime: end.toISOString(), timeZone };
+  }
+
+  const rrule = buildRRule(schedule.recurrence, start, timeZone);
+  if (rrule) {
+    const exdates = buildExdates(schedule.recurrence?.exceptions, start, timeZone);
+    body.recurrence = [`RRULE:${rrule}`, ...(exdates.length ? [`EXDATE;TZID=${timeZone}:${exdates.join(',')}`] : [])];
+  }
+  return body;
+};
+
+/** Google event → local fields, or null when it has no usable time. */
+export const fromGoogleEvent = (gEvent: calendar_v3.Schema$Event, timeZone: string) => {
+  const allDay = !!gEvent.start?.date && !gEvent.start?.dateTime;
+  let startTime: Date;
+  let endTime: Date;
+
+  if (allDay) {
+    const [sy, sm, sd] = String(gEvent.start!.date).split('-').map(Number);
+    const endKey = String(gEvent.end?.date || gEvent.start!.date);
+    const [ey, em, ed] = endKey.split('-').map(Number);
+    startTime = zonedTimeToUtc({ year: sy, month: sm, day: sd, hour: 0, minute: 0, second: 0, millisecond: 0 }, timeZone);
+    // exclusive end date → last instant of the previous day
+    const exclusiveEnd = zonedTimeToUtc({ year: ey, month: em, day: ed, hour: 0, minute: 0, second: 0, millisecond: 0 }, timeZone);
+    endTime = new Date(Math.max(startTime.getTime(), exclusiveEnd.getTime() - 1));
+  } else {
+    const s = gEvent.start?.dateTime;
+    const e = gEvent.end?.dateTime;
+    if (!s || !e) return null;
+    startTime = new Date(s);
+    endTime = new Date(e);
+  }
+  if (isNaN(startTime.getTime()) || isNaN(endTime.getTime())) return null;
+
+  return {
+    title: gEvent.summary || 'Google Event',
+    description: gEvent.description || '',
+    startTime,
+    endTime,
+    isAllDay: allDay,
+  };
+};
+
+/**
+ * Whether a remote change should overwrite the local copy: never while the local copy
+ * has unpushed edits (local wins), otherwise only when Google's version is newer.
+ */
+export const shouldApplyRemote = (
+  local: { syncedWithGoogle?: boolean; googleUpdatedAt?: Date | null },
+  remoteUpdated: string | null | undefined
+): boolean => {
+  if (local.syncedWithGoogle === false) return false;
+  if (!remoteUpdated) return true;
+  if (!local.googleUpdatedAt) return true;
+  return new Date(remoteUpdated).getTime() > new Date(local.googleUpdatedAt).getTime();
+};
+
+// ---------------------------------------------------------------------------
+// Sync
+// ---------------------------------------------------------------------------
+
+const processBatch = async <T>(items: T[], size: number, fn: (item: T) => Promise<void>) => {
+  for (let i = 0; i < items.length; i += size) {
+    await Promise.all(items.slice(i, i + size).map(fn));
+  }
+};
+
+const statusOf = (err: any): number | undefined => err?.code || err?.response?.status;
+
+/** Runs `fn` on a schedule doc without marking it dirty (changes come from Google). */
+const saveFromGoogle = async (doc: any) => {
+  doc.$locals = { ...(doc.$locals || {}), fromGoogle: true };
+  await doc.save();
+};
+
+/** Remote events of the primary calendar changed since the last sync (all pages). */
+const listRemoteChanges = async (calendar: calendar_v3.Calendar, syncToken?: string | null) => {
+  const items: calendar_v3.Schema$Event[] = [];
+  let pageToken: string | undefined;
+  let nextSyncToken: string | null | undefined;
+
+  do {
+    const params: calendar_v3.Params$Resource$Events$List = {
+      calendarId: 'primary',
+      singleEvents: true,
+      showDeleted: true,
+      maxResults: 250,
+      pageToken,
+    };
+    if (syncToken) params.syncToken = syncToken;
+    else params.timeMin = new Date(Date.now() - 30 * DAY_MS).toISOString();
+
+    const { data } = await calendar.events.list(params);
+    items.push(...(data.items || []));
+    pageToken = data.nextPageToken || undefined;
+    nextSyncToken = data.nextSyncToken;
+  } while (pageToken);
+
+  return { items, nextSyncToken };
 };
 
 export const syncGoogleCalendar2Way = async (userId: string) => {
@@ -93,132 +244,165 @@ export const syncGoogleCalendar2Way = async (userId: string) => {
   if (!user || !user.googleCalendarSyncEnabled || !user.googleTokens) {
     return { message: 'Google Calendar sync is disabled or not configured.' };
   }
+  const timeZone = getUserTimezone(user);
 
   try {
     const calendar = await getAuthenticatedCalendarClient(userId);
 
-    // -------------------------------------------------------------
-    // STEP 1: PUSH (Local MongoDB Schedules -> Google Calendar)
-    // -------------------------------------------------------------
-    const localSchedules = await Schedule.find({
+    // STEP 1: queued deletes (events deleted locally)
+    const pendingDeletes: string[] = [...((user as any).googlePendingDeletes || [])];
+    const deleted: string[] = [];
+    await processBatch(pendingDeletes, 5, async (eventId) => {
+      try {
+        await calendar.events.delete({ calendarId: 'primary', eventId });
+        deleted.push(eventId);
+      } catch (err: any) {
+        // Already gone on Google's side — nothing left to do
+        if ([404, 410].includes(statusOf(err) as number)) deleted.push(eventId);
+        else console.error(`Failed to delete Google event ${eventId}:`, err.message);
+      }
+    });
+    if (deleted.length) {
+      await User.updateOne({ _id: userId }, { $pull: { googlePendingDeletes: { $in: deleted } } });
+    }
+
+    // STEP 2: push local events that are new or changed (series included)
+    const dirty = await Schedule.find({
       createdBy: userId,
-      $or: [{ 'recurrence.type': { $exists: false } }, { 'recurrence.type': 'none' }],
+      status: { $ne: 'cancelled' },
+      $or: [{ googleEventId: null }, { googleEventId: { $exists: false } }, { syncedWithGoogle: false }],
     });
 
-    // Batch helper: process items in chunks of `size` concurrently
-    const processBatch = async <T>(items: T[], size: number, fn: (item: T) => Promise<void>) => {
-      for (let i = 0; i < items.length; i += size) {
-        const batch = items.slice(i, i + size);
-        await Promise.all(batch.map(fn));
-      }
-    };
-
-    // PUSH each local schedule to Google (batched, 5 concurrent)
-    await processBatch(localSchedules, 5, async (schedule) => {
-      const eventPayload = {
-        summary: schedule.title,
-        description: schedule.description || '',
-        start: { dateTime: new Date(schedule.startTime).toISOString() },
-        end: { dateTime: new Date(schedule.endTime).toISOString() },
-      };
-
-      if (!schedule.googleEventId) {
-        try {
-          const createdGEvent = await calendar.events.insert({
-            calendarId: 'primary',
-            requestBody: eventPayload,
-          });
-          if (createdGEvent.data && createdGEvent.data.id) {
-            schedule.googleEventId = createdGEvent.data.id;
-            schedule.syncedWithGoogle = true;
-            await schedule.save();
-          }
-        } catch (err: any) {
-          console.error(`Failed to push schedule ${schedule._id} to Google:`, err.message);
+    let pushedCount = 0;
+    await processBatch(dirty, 5, async (schedule: any) => {
+      const requestBody = toGoogleEvent(schedule, timeZone);
+      try {
+        const { data } = schedule.googleEventId
+          ? await calendar.events.update({ calendarId: 'primary', eventId: schedule.googleEventId, requestBody })
+          : await calendar.events.insert({ calendarId: 'primary', requestBody });
+        schedule.googleEventId = data.id || schedule.googleEventId;
+        schedule.googleUpdatedAt = data.updated ? new Date(data.updated) : new Date();
+        schedule.syncedWithGoogle = true;
+        await saveFromGoogle(schedule);
+        pushedCount++;
+      } catch (err: any) {
+        if (schedule.googleEventId && [404, 410].includes(statusOf(err) as number)) {
+          // Deleted on Google meanwhile: forget the link, it is recreated next sync
+          schedule.googleEventId = null;
+          await saveFromGoogle(schedule);
         }
-      } else if (!schedule.syncedWithGoogle) {
-        try {
-          await calendar.events.patch({
-            calendarId: 'primary',
-            eventId: schedule.googleEventId,
-            requestBody: eventPayload,
-          });
-          schedule.syncedWithGoogle = true;
-          await schedule.save();
-        } catch (err: any) {
-          console.error(`Failed to update schedule ${schedule._id} on Google:`, err.message);
-        }
+        console.error(`Failed to push schedule ${schedule._id} to Google:`, err.message);
       }
     });
 
-    // -------------------------------------------------------------
-    // STEP 2: PULL (Google Calendar -> Local MongoDB Schedules)
-    // -------------------------------------------------------------
-    const syncTimeWindow = user.lastGoogleSyncAt
-      ? new Date(user.lastGoogleSyncAt.getTime() - 5 * 60 * 1000).toISOString()
-      : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    // STEP 3: pull remote changes (incremental with syncToken, full on 410)
+    let remote;
+    try {
+      remote = await listRemoteChanges(calendar, (user as any).googleSyncToken);
+    } catch (err: any) {
+      if (statusOf(err) !== 410) throw err;
+      remote = await listRemoteChanges(calendar, null);
+    }
 
-    const gEventsList = await calendar.events.list({
-      calendarId: 'primary',
-      updatedMin: syncTimeWindow,
-      singleEvents: true,
-      orderBy: 'startTime',
-    });
+    // Our own recurring series come back expanded into instances — skip those
+    const ownSeriesIds = new Set(
+      (await Schedule.find({ createdBy: userId, googleEventId: { $ne: null }, 'recurrence.type': { $nin: [null, 'none'] } })
+        .select('googleEventId')
+        .lean()).map((s: any) => s.googleEventId)
+    );
 
-    const googleItems = gEventsList.data.items || [];
+    let pulledCount = 0;
+    await processBatch(remote.items, 5, async (gEvent) => {
+      if (!gEvent.id) return;
+      if (gEvent.recurringEventId && ownSeriesIds.has(gEvent.recurringEventId)) return;
+      if (ownSeriesIds.has(gEvent.id)) return;
 
-    // PULL each Google event to local DB (batched, 5 concurrent)
-    await processBatch(googleItems, 5, async (gEvent) => {
-      if (!gEvent.id || gEvent.status === 'cancelled') {
-        if (gEvent.id) {
-          await Schedule.deleteMany({ createdBy: userId, googleEventId: gEvent.id });
+      const existingLocal: any = await Schedule.findOne({ createdBy: userId, googleEventId: gEvent.id });
+
+      if (gEvent.status === 'cancelled') {
+        // Deleted on Google: drop the local copy unless it has unpushed edits
+        if (existingLocal && existingLocal.syncedWithGoogle !== false) {
+          await Schedule.deleteOne({ _id: existingLocal._id });
+          pulledCount++;
         }
         return;
       }
 
-      const gStart = gEvent.start?.dateTime || gEvent.start?.date;
-      const gEnd = gEvent.end?.dateTime || gEvent.end?.date;
-      if (!gStart || !gEnd) return;
-
-      const startTime = new Date(gStart);
-      const endTime = new Date(gEnd);
-
-      const existingLocal = await Schedule.findOne({
-        createdBy: userId,
-        googleEventId: gEvent.id,
-      });
+      const fields = fromGoogleEvent(gEvent, timeZone);
+      if (!fields) return;
 
       if (!existingLocal) {
-        await Schedule.create({
-          title: gEvent.summary || 'Google Event',
-          description: gEvent.description || '',
-          startTime, endTime,
+        const created: any = new Schedule({
+          ...fields,
           color: '#1890ff',
           category: 'Google Sync',
           createdBy: userId,
           googleEventId: gEvent.id,
+          googleUpdatedAt: gEvent.updated ? new Date(gEvent.updated) : new Date(),
           syncedWithGoogle: true,
         });
-      } else {
-        existingLocal.title = gEvent.summary || existingLocal.title;
-        existingLocal.description = gEvent.description || existingLocal.description || '';
-        existingLocal.startTime = startTime;
-        existingLocal.endTime = endTime;
+        await saveFromGoogle(created);
+        pulledCount++;
+      } else if (shouldApplyRemote(existingLocal, gEvent.updated)) {
+        existingLocal.set(fields);
+        existingLocal.googleUpdatedAt = gEvent.updated ? new Date(gEvent.updated) : new Date();
         existingLocal.syncedWithGoogle = true;
-        await existingLocal.save();
+        await saveFromGoogle(existingLocal);
+        pulledCount++;
       }
     });
 
-    user.lastGoogleSyncAt = new Date();
-    await user.save();
+    await User.updateOne(
+      { _id: userId },
+      { $set: { lastGoogleSyncAt: new Date(), ...(remote.nextSyncToken ? { googleSyncToken: remote.nextSyncToken } : {}) } }
+    );
+
+    if (pulledCount > 0 || pushedCount > 0) {
+      emitSchedulesChanged(userId, { reason: 'google-sync', count: pulledCount });
+    }
 
     return {
       message: 'Đồng bộ 2 chiều với Google Calendar thành công!',
-      pushedCount: localSchedules.length,
-      pulledCount: googleItems.length,
+      pushedCount,
+      pulledCount,
+      deletedCount: deleted.length,
     };
   } catch (error: any) {
     console.error(`Google Calendar 2-way sync error for user ${userId}:`, error.message);
     throw error;
   }
+};
+
+/**
+ * Remembers the Google ids of locally deleted events so the next sync removes them on
+ * Google too. Call before deleting the local documents.
+ */
+export const queueGoogleDeletes = async (userId: unknown, filter: Record<string, unknown>) => {
+  const ids = (await Schedule.find({ ...filter, googleEventId: { $nin: [null, ''] } }).select('googleEventId').lean())
+    .map((s: any) => s.googleEventId)
+    .filter(Boolean);
+  if (ids.length) {
+    await User.updateOne({ _id: userId }, { $addToSet: { googlePendingDeletes: { $each: ids } } });
+  }
+};
+
+/** Auto-sync every 15 minutes for users who enabled it (INT-04). */
+export const startGoogleSyncCron = () => {
+  let isRunning = false;
+  return cron.schedule('*/15 * * * *', async () => {
+    if (isRunning || !process.env.GOOGLE_CLIENT_ID) return;
+    isRunning = true;
+    try {
+      const users = await User.find({ googleCalendarSyncEnabled: true, 'googleTokens.access_token': { $ne: null } }).select('_id');
+      for (const u of users) {
+        try {
+          await syncGoogleCalendar2Way(u._id.toString());
+        } catch {
+          // logged inside; keep going with the next user
+        }
+      }
+    } finally {
+      isRunning = false;
+    }
+  });
 };

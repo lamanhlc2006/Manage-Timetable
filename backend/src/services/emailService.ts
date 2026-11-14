@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { escapeHtml } from '../utils/stringUtils';
 
 /**
  * Email Service — sends reminder emails via SMTP.
@@ -37,6 +38,23 @@ export const isEmailConfigured = (): boolean => {
   return !!process.env.SMTP_HOST && !!process.env.SMTP_USER && !!process.env.SMTP_PASS;
 };
 
+const EMAIL_TEXT = {
+  vi: {
+    heading: '⏰ Nhắc nhở sự kiện', sub: 'Manage Timetable — Thông báo tự động', hello: 'Xin chào,',
+    upcoming: 'Bạn có sự kiện sắp diễn ra:', time: 'Thời gian', left: 'Còn',
+    login: 'Đăng nhập vào ứng dụng để xem chi tiết hoặc chỉnh sửa sự kiện.',
+    footer1: 'Email này được gửi tự động từ Manage Timetable.', footer2: '${T.footer2}',
+    subject: (t: string, r: string) => `⏰ Nhắc nhở: ${t} — còn ${r}`,
+  },
+  en: {
+    heading: '⏰ Event reminder', sub: 'Manage Timetable — Automatic notification', hello: 'Hello,',
+    upcoming: 'You have an upcoming event:', time: 'Time', left: 'In',
+    login: 'Sign in to the app to see details or edit the event.',
+    footer1: 'This email was sent automatically by Manage Timetable.', footer2: 'You can turn off email notifications in Settings.',
+    subject: (t: string, r: string) => `⏰ Reminder: ${t} — in ${r}`,
+  },
+};
+
 /**
  * Send a reminder email for a schedule event.
  */
@@ -44,8 +62,10 @@ export const sendReminderEmail = async (
   to: string,
   eventTitle: string,
   eventTime: string,
-  remainingText: string
+  remainingText: string,
+  lang: 'vi' | 'en' = 'vi'
 ): Promise<boolean> => {
+  const T = EMAIL_TEXT[lang] || EMAIL_TEXT.vi;
   const transport = getTransporter();
   if (!transport) {
     console.warn('📧 Email not configured — skipping email notification');
@@ -53,6 +73,12 @@ export const sendReminderEmail = async (
   }
 
   const from = process.env.SMTP_FROM || process.env.SMTP_USER;
+  // Titles can come from users or Google pull — never trust them as HTML (NOT-05)
+  const safeTitle = escapeHtml(eventTitle);
+  const safeTime = escapeHtml(eventTime);
+  const safeRemaining = escapeHtml(remainingText);
+  // Subject is plain text; strip line breaks to avoid header injection
+  const subjectTitle = String(eventTitle).replace(/[\r\n]+/g, ' ');
 
   const html = `
 <!DOCTYPE html>
@@ -76,22 +102,22 @@ export const sendReminderEmail = async (
 <body>
   <div class="container">
     <div class="header">
-      <h1>⏰ Nhắc nhở sự kiện</h1>
-      <p>Manage Timetable — Thông báo tự động</p>
+      <h1>${T.heading}</h1>
+      <p>${T.sub}</p>
     </div>
     <div class="body">
-      <p style="color:#595959; margin:0 0 8px;">Xin chào,</p>
-      <p style="color:#595959; margin:0 0 16px;">Bạn có sự kiện sắp diễn ra:</p>
+      <p style="color:#595959; margin:0 0 8px;">${T.hello}</p>
+      <p style="color:#595959; margin:0 0 16px;">${T.upcoming}</p>
       <div class="event-card">
-        <div class="event-title">${eventTitle}</div>
-        <div class="event-time">🕐 Thời gian: <strong>${eventTime}</strong></div>
-        <div class="countdown">⏳ Còn ${remainingText}</div>
+        <div class="event-title">${safeTitle}</div>
+        <div class="event-time">🕐 ${T.time}: <strong>${safeTime}</strong></div>
+        <div class="countdown">⏳ ${T.left} ${safeRemaining}</div>
       </div>
-      <p style="color:#8c8c8c; font-size:13px; margin-top:16px;">Đăng nhập vào ứng dụng để xem chi tiết hoặc chỉnh sửa sự kiện.</p>
+      <p style="color:#8c8c8c; font-size:13px; margin-top:16px;">${T.login}</p>
     </div>
     <div class="footer">
-      Email này được gửi tự động từ Manage Timetable.<br>
-      Bạn có thể tắt thông báo email trong phần Cài đặt.
+      ${T.footer1}<br>
+      ${T.footer2}
     </div>
   </div>
 </body>
@@ -101,7 +127,7 @@ export const sendReminderEmail = async (
     await transport.sendMail({
       from: `"Manage Timetable" <${from}>`,
       to,
-      subject: `⏰ Nhắc nhở: ${eventTitle} — còn ${remainingText}`,
+      subject: T.subject(subjectTitle, remainingText),
       html,
     });
     console.log(`📧 Reminder email sent to ${to} for "${eventTitle}"`);

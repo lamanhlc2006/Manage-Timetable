@@ -1,61 +1,101 @@
 import api from './api';
 import { ScheduleEvent } from './scheduleService';
-import jsPDF from 'jspdf';
+import type jsPDFType from 'jspdf';
 import dayjs from 'dayjs';
-import * as XLSX from 'xlsx';
-import Papa from 'papaparse';
+
+// OPS-21: jspdf / xlsx / papaparse are only downloaded when the user exports
 
 const isOffline = (): boolean => {
   return localStorage.getItem('offlineMode') === 'true';
 };
 
-export const downloadIcsFile = async (): Promise<void> => {
-  if (isOffline()) {
-    const rawData = localStorage.getItem('schedules_data');
-    const schedules: ScheduleEvent[] = rawData ? JSON.parse(rawData) : [];
-    
-    let icsContent = [
-      'BEGIN:VCALENDAR',
-      'VERSION:2.0',
-      'PRODID:-//Timetable Management//VN',
-      'CALSCALE:GREGORIAN',
-      'METHOD:PUBLISH',
-    ];
-
-    schedules.forEach((s) => {
-      const startStr = dayjs(s.startTime).format('YYYYMMDDTHHmmss[Z]');
-      const endStr = dayjs(s.endTime).format('YYYYMMDDTHHmmss[Z]');
-      icsContent.push('BEGIN:VEVENT');
-      icsContent.push(`UID:${s._id}`);
-      icsContent.push(`DTSTART:${startStr}`);
-      icsContent.push(`DTEND:${endStr}`);
-      icsContent.push(`SUMMARY:${s.title}`);
-      icsContent.push(`DESCRIPTION:${s.description || ''} (Danh mục: ${s.category || 'N/A'})`);
-      icsContent.push(`LOCATION:${s.category || ''}`);
-      icsContent.push('END:VEVENT');
-    });
-
-    icsContent.push('END:VCALENDAR');
-
-    const blob = new Blob([icsContent.join('\n')], { type: 'text/calendar;charset=utf-8' });
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', 'timetable.ics');
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    return;
-  }
-
-  const response = await api.get('/schedules/export/ics', { responseType: 'blob' });
-  const url = window.URL.createObjectURL(new Blob([response.data], { type: 'text/calendar' }));
+/** Triggers a download and frees the object URL afterwards (INT-06). */
+export const downloadBlob = (blob: Blob, filename: string) => {
+  const url = window.URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.setAttribute('download', 'timetable.ics');
+  link.setAttribute('download', filename);
   document.body.appendChild(link);
   link.click();
   link.remove();
+  setTimeout(() => window.URL.revokeObjectURL(url), 0);
+};
+
+/** RFC 5545 TEXT escaping: backslash, comma, semicolon, newline (INT-06). */
+export const escapeIcsText = (text: string): string =>
+  String(text ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\r?\n/g, '\\n');
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** 20261116T003000Z — always UTC, whatever the browser timezone (INT-05). */
+const icsUtc = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
+};
+/** 20261116 — local calendar day, for all-day events. */
+const icsDate = (d: dayjs.Dayjs) => d.format('YYYYMMDD');
+
+/** Folds lines longer than 75 octets-ish (RFC 5545 §3.1). */
+const foldLine = (line: string): string => {
+  if (line.length <= 74) return line;
+  const parts: string[] = [];
+  for (let i = 0; i < line.length; i += 73) parts.push((i ? ' ' : '') + line.slice(i, i + 73));
+  return parts.join('\r\n');
+};
+
+/** Builds an .ics document from already-loaded events (offline export). */
+export const buildOfflineIcs = (schedules: ScheduleEvent[]): string => {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Timetable Management//VN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+  ];
+  const stamp = icsUtc(new Date().toISOString());
+
+  schedules.forEach((s) => {
+    lines.push('BEGIN:VEVENT', `UID:${s._id}@manage-timetable`, `DTSTAMP:${stamp}`);
+    if (s.isAllDay) {
+      lines.push(`DTSTART;VALUE=DATE:${icsDate(dayjs(s.startTime))}`);
+      // DTEND is exclusive for all-day events
+      lines.push(`DTEND;VALUE=DATE:${icsDate(dayjs(s.endTime).add(1, 'day'))}`);
+    } else {
+      lines.push(`DTSTART:${icsUtc(s.startTime)}`, `DTEND:${icsUtc(s.endTime)}`);
+    }
+    lines.push(`SUMMARY:${escapeIcsText(s.title)}`);
+    if (s.description) lines.push(`DESCRIPTION:${escapeIcsText(s.description)}`);
+    if (s.category) lines.push(`CATEGORIES:${escapeIcsText(s.category)}`);
+    lines.push('END:VEVENT');
+  });
+
+  lines.push('END:VCALENDAR');
+  return lines.map(foldLine).join('\r\n') + '\r\n';
+};
+
+/**
+ * Downloads the user's calendar as .ics. With a range, the server only includes events
+ * (series kept as RRULE) that touch it (INT-08).
+ */
+export const downloadIcsFile = async (range?: { start: string; end: string }): Promise<void> => {
+  if (isOffline()) {
+    const rawData = localStorage.getItem('schedules_data');
+    let schedules: ScheduleEvent[] = rawData ? JSON.parse(rawData) : [];
+    if (range) {
+      schedules = schedules.filter((s) => s.startTime < range.end && s.endTime > range.start);
+    }
+    downloadBlob(new Blob([buildOfflineIcs(schedules)], { type: 'text/calendar;charset=utf-8' }), 'timetable.ics');
+    return;
+  }
+
+  const response = await api.get('/schedules/export/ics', {
+    responseType: 'blob',
+    params: range ? { start: range.start, end: range.end } : undefined,
+  });
+  downloadBlob(new Blob([response.data], { type: 'text/calendar' }), 'timetable.ics');
 };
 
 /**
@@ -87,7 +127,7 @@ const ensureFontsLoaded = async (): Promise<{ regular: string; bold: string }> =
   return { regular, bold };
 };
 
-const registerFonts = (doc: jsPDF, fonts: { regular: string; bold: string }) => {
+const registerFonts = (doc: jsPDFType, fonts: { regular: string; bold: string }) => {
   doc.addFileToVFS('Roboto-Regular.ttf', fonts.regular);
   doc.addFont('Roboto-Regular.ttf', 'Roboto', 'normal');
   doc.addFileToVFS('Roboto-Bold.ttf', fonts.bold);
@@ -96,7 +136,7 @@ const registerFonts = (doc: jsPDF, fonts: { regular: string; bold: string }) => 
 
 export const downloadPdfReport = async (schedules: ScheduleEvent[], docTitle: string = 'BÁO CÁO LỊCH TRÌNH CÁ NHÂN'): Promise<void> => {
   // Load Vietnamese-compatible fonts
-  const fonts = await ensureFontsLoaded();
+  const [fonts, { default: jsPDF }] = await Promise.all([ensureFontsLoaded(), import('jspdf')]);
 
   const doc = new jsPDF({
     orientation: 'portrait',
@@ -183,7 +223,8 @@ const mapSchedulesToExportRows = (schedules: ScheduleEvent[]) => {
   }));
 };
 
-export const downloadExcelReport = (schedules: ScheduleEvent[], filename: string = 'timetable-export.xlsx'): void => {
+export const downloadExcelReport = async (schedules: ScheduleEvent[], filename: string = 'timetable-export.xlsx'): Promise<void> => {
+  const XLSX = await import('xlsx');
   const rows = mapSchedulesToExportRows(schedules);
   const worksheet = XLSX.utils.json_to_sheet(rows);
 
@@ -205,7 +246,8 @@ export const downloadExcelReport = (schedules: ScheduleEvent[], filename: string
   XLSX.writeFile(workbook, filename.endsWith('.xlsx') ? filename : `${filename}.xlsx`);
 };
 
-export const downloadCsvReport = (schedules: ScheduleEvent[], filename: string = 'timetable-export.csv'): void => {
+export const downloadCsvReport = async (schedules: ScheduleEvent[], filename: string = 'timetable-export.csv'): Promise<void> => {
+  const { default: Papa } = await import('papaparse');
   const rows = mapSchedulesToExportRows(schedules);
   const csvText = Papa.unparse(rows);
 

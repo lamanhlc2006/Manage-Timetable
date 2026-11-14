@@ -160,6 +160,9 @@ export const disconnectGoogle = async (req: AuthRequest, res: Response): Promise
 
     user.googleTokens = undefined;
     user.googleCalendarSyncEnabled = false;
+    // A new connection may be another Google account: start from a full sync
+    user.googleSyncToken = undefined;
+    user.googlePendingDeletes = [];
     await user.save();
 
     res.json({ message: 'Đã ngắt kết nối với Google Calendar' });

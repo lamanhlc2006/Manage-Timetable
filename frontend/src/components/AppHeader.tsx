@@ -66,7 +66,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
   const mobileUserPopoverContent = (
     <div style={{ width: 220, padding: '4px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', paddingBottom: '10px', borderBottom: '1px solid #f0f0f0', marginBottom: '10px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', paddingBottom: '10px', borderBottom: '1px solid var(--app-border-secondary)', marginBottom: '10px' }}>
         <Avatar style={{ backgroundColor: '#1890ff' }} icon={<UserOutlined />} size="default" />
         <div style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <Text strong style={{ fontSize: '14px' }} ellipsis>{user ? user.username : 'Guest'}</Text>
@@ -80,12 +80,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={{ fontSize: '12px', color: '#595959' }}>{t('nav.language')}:</Text>
+          <Text style={{ fontSize: '12px', color: 'var(--app-text-secondary)' }}>{t('nav.language')}:</Text>
           <LanguageSelector size="small" />
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={{ fontSize: '12px', color: '#595959' }}>{t('nav.theme')}:</Text>
+          <Text style={{ fontSize: '12px', color: 'var(--app-text-secondary)' }}>{t('nav.theme')}:</Text>
           <Button type="text" size="small" onClick={toggleTheme}
             icon={theme === 'dark' ? <SunOutlined style={{ color: '#faad14' }} /> : <MoonOutlined style={{ color: '#555' }} />}
             style={{ fontSize: '12px' }}
@@ -95,7 +95,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={{ fontSize: '12px', color: '#595959' }}>Web Push:</Text>
+          <Text style={{ fontSize: '12px', color: 'var(--app-text-secondary)' }}>Web Push:</Text>
           <Button type="text" size="small" onClick={onTogglePush}
             icon={<BellOutlined style={{ color: pushPermission === 'granted' ? '#52c41a' : '#555' }} />}
             style={{ fontSize: '12px' }}
@@ -104,7 +104,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </Button>
         </div>
 
-        <div style={{ paddingTop: '10px', borderTop: '1px solid #f0f0f0', marginTop: '2px' }}>
+        <div style={{ paddingTop: '10px', borderTop: '1px solid var(--app-border-secondary)', marginTop: '2px' }}>
           <Popconfirm title={t('nav.logoutConfirm')} onConfirm={onLogout} okText={t('nav.logout')} cancelText={t('common.cancel')} placement="bottomRight">
             <Button type="primary" danger ghost icon={<LogoutOutlined />} block size="small" style={{ borderRadius: '6px' }}>
               {t('nav.logout')}
@@ -124,7 +124,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         padding: isMobile ? '0 12px' : '0 24px',
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         boxShadow: isScrolled ? '0 4px 20px rgba(0, 0, 0, 0.08)' : (theme === 'dark' ? 'none' : '0 1px 4px rgba(0,21,41,.05)'),
-        borderBottom: theme === 'dark' ? '1px solid #303030' : '1px solid #f0f0f0',
+        borderBottom: theme === 'dark' ? '1px solid #303030' : '1px solid var(--app-border-secondary)',
         transition: 'all 0.3s cubic-bezier(0.16, 1, 0.3, 1)',
       }}
     >

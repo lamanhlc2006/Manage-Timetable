@@ -29,6 +29,7 @@ import {
   CheckCircleFilled,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
+import dayjs from 'dayjs';
 import { logFocusSession } from '../services/focusService';
 import { playChimeSound } from '../utils/soundHelper';
 import { triggerConfetti } from '../utils/confetti';
@@ -83,11 +84,14 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
   const [completedMinutes, setCompletedMinutes] = useState<number>(25);
 
   const timerRef = useRef<any>(null);
+  /** Timestamp (ms) the running countdown reaches 0; null while paused */
+  const endsAtRef = useRef<number | null>(null);
+  const completingRef = useRef(false);
 
-  // Load upcoming/today schedules for linking
+  // Today's events to link the session to (POM-05: an explicit range, not the server default)
   useEffect(() => {
     if (open) {
-      fetchSchedules()
+      fetchSchedules({ startTime: dayjs().startOf('day').toISOString(), endTime: dayjs().endOf('day').toISOString() })
         .then((data) => setSchedules(data))
         .catch((err) => console.error('Failed to load schedules for Pomodoro:', err));
     }
@@ -117,27 +121,37 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
     }
   }, [mode, focusDuration, shortBreakDuration, longBreakDuration]);
 
-  // Handle timer tick interval
+  // POM-02: the countdown is computed from a fixed end time, so a background tab
+  // (where intervals are throttled) doesn't make the timer run slow. The interval only
+  // depends on running/paused — typing the task title no longer restarts it.
   useEffect(() => {
-    if (isRunning) {
-      timerRef.current = setInterval(() => {
-        setTimeLeft((prev) => {
-          if (prev <= 1) {
-            clearInterval(timerRef.current);
-            handleTimerComplete();
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    } else if (timerRef.current) {
-      clearInterval(timerRef.current);
+    if (!isRunning) {
+      endsAtRef.current = null;
+      return;
     }
-
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
+    if (endsAtRef.current === null) endsAtRef.current = Date.now() + timeLeft * 1000;
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((endsAtRef.current! - Date.now()) / 1000));
+      setTimeLeft(remaining);
     };
-  }, [isRunning, mode, focusDuration, shortBreakDuration, longBreakDuration, customTitle, category, selectedEventId, soundEnabled, notifyEnabled]);
+    tick();
+    timerRef.current = setInterval(tick, 250);
+    return () => clearInterval(timerRef.current);
+    // timeLeft is only read to set the end time when starting
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRunning]);
+
+  // POM-01: completion is a side effect of reaching 0, run once here — not inside a
+  // setState updater (StrictMode calls updaters twice → the session was logged twice)
+  useEffect(() => {
+    if (isRunning && timeLeft === 0 && !completingRef.current) {
+      completingRef.current = true;
+      handleTimerComplete().finally(() => {
+        completingRef.current = false;
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRunning, timeLeft]);
 
   // Timer complete logic
   const handleTimerComplete = async () => {
@@ -161,7 +175,7 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
       if (notifyEnabled && 'Notification' in window && Notification.permission === 'granted') {
         new Notification(t('pomodoro.focusCompleteTitle'), {
           body: t('pomodoro.focusCompleteBody', { minutes: minutesDone, title: customTitle }),
-          icon: '/favicon.ico',
+          icon: '/favicon.svg',
         });
       }
 
@@ -197,7 +211,7 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
       if (notifyEnabled && 'Notification' in window && Notification.permission === 'granted') {
         new Notification(t('pomodoro.breakCompleteTitle'), {
           body: t('pomodoro.breakCompleteBody'),
-          icon: '/favicon.ico',
+          icon: '/favicon.svg',
         });
       }
 
@@ -451,7 +465,7 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
             style={{
               textAlign: 'center',
               padding: '10px',
-              background: '#fafafa',
+              background: 'var(--app-fill-alter)',
               borderRadius: '10px',
               marginBottom: '16px',
             }}

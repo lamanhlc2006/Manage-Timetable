@@ -27,9 +27,9 @@ export const TagFilterBar: React.FC<TagFilterBarProps> = ({
       style={{
         marginBottom: '12px',
         padding: '8px 12px',
-        background: '#fafafa',
+        background: 'var(--app-fill-alter)',
         borderRadius: '8px',
-        border: '1px solid #f0f0f0',
+        border: '1px solid var(--app-border-secondary)',
         display: 'flex',
         alignItems: 'center',
         gap: '8px',
@@ -59,7 +59,7 @@ export const TagFilterBar: React.FC<TagFilterBarProps> = ({
                 userSelect: 'none',
                 transition: 'all 0.2s',
                 opacity: activeTags.length > 0 && !isActive ? 0.45 : 1,
-                border: isActive ? `1px solid ${tag.color}` : '1px solid #d9d9d9',
+                border: isActive ? `1px solid ${tag.color}` : '1px solid var(--app-border)',
                 fontWeight: isActive ? 600 : 400,
               }}
               onClick={() => onToggleTag(tagValue)}

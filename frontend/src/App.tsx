@@ -6,17 +6,31 @@ import en_US from 'antd/locale/en_US';
 import { useTranslation } from 'react-i18next';
 import './i18n';
 
+import { Spin } from 'antd';
 import { Login } from './pages/Login';
-import { Dashboard } from './pages/Dashboard';
-import { CreateSchedule } from './pages/CreateSchedule';
-import { UserManagement } from './pages/UserManagement';
-import { Analytics } from './pages/Analytics';
-import { Settings } from './pages/Settings';
 import { CommonLayout } from './components/CommonLayout';
+import { ThemeProvider, useTheme } from './context/ThemeContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { ThemeCssVars } from './components/ThemeCssVars';
+
+// OPS-20: every page is its own chunk, so charts/export libs only load when used
+const Dashboard = React.lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.Dashboard })));
+const CreateSchedule = React.lazy(() => import('./pages/CreateSchedule').then((m) => ({ default: m.CreateSchedule })));
+const UserManagement = React.lazy(() => import('./pages/UserManagement').then((m) => ({ default: m.UserManagement })));
+const Analytics = React.lazy(() => import('./pages/Analytics').then((m) => ({ default: m.Analytics })));
+const Settings = React.lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
 const SharedCalendarView = React.lazy(() => import('./pages/SharedCalendarView'));
 const GroupManagement = React.lazy(() => import('./pages/GroupManagement'));
-import { ThemeProvider, useTheme } from './context/ThemeContext';
-import { ErrorBoundary } from './components/ErrorBoundary';
+const NotFound = React.lazy(() => import('./pages/NotFound'));
+
+const PageLoader: React.FC = () => (
+  <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '40vh' }}>
+    <Spin size="large" />
+  </div>
+);
+
+const lazyPage = (element: React.ReactElement) => <React.Suspense fallback={<PageLoader />}>{element}</React.Suspense>;
 
 // Route wrapper to guard pages requiring authentication
 const ProtectedRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {
@@ -40,20 +54,13 @@ const ProtectedRoute: React.FC<{ children: React.ReactElement }> = ({ children }
   return children;
 };
 
-// Route wrapper to guard pages requiring administrator rights
+// Route wrapper to guard pages requiring administrator rights — the role comes from
+// /auth/me, not from whatever is cached in localStorage (AUTH-08)
 const AdminRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {
-  const userString = localStorage.getItem('user');
-  if (!userString) {
-    return <Navigate to="/login" replace />;
-  }
-  try {
-    const user = JSON.parse(userString);
-    if (user.role !== 'admin') {
-      return <Navigate to="/dashboard" replace />;
-    }
-  } catch (err) {
-    return <Navigate to="/login" replace />;
-  }
+  const { user, loading } = useAuth();
+  if (!localStorage.getItem('user')) return <Navigate to="/login" replace />;
+  if (loading) return <PageLoader />;
+  if (user?.role !== 'admin') return <Navigate to="/dashboard" replace />;
   return children;
 };
 
@@ -69,6 +76,7 @@ const AppContent: React.FC = () => {
         algorithm: theme === 'dark' ? antTheme.darkAlgorithm : antTheme.defaultAlgorithm,
       }}
     >
+      <ThemeCssVars />
       <BrowserRouter
         future={{
           v7_startTransition: true,
@@ -80,11 +88,7 @@ const AppContent: React.FC = () => {
           <Route path="/login" element={<Login />} />
 
           {/* Public Shared Calendar Route */}
-          <Route path="/shared/:token" element={
-            <React.Suspense fallback={<div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>Đang tải...</div>}>
-              <SharedCalendarView />
-            </React.Suspense>
-          } />
+          <Route path="/shared/:token" element={lazyPage(<SharedCalendarView />)} />
 
           {/* Protected Dashboard Routes nested under CommonLayout */}
           <Route
@@ -96,16 +100,16 @@ const AppContent: React.FC = () => {
             }
           >
             <Route index element={<Navigate to="/dashboard" replace />} />
-            <Route path="dashboard" element={<Dashboard />} />
-            <Route path="analytics" element={<Analytics />} />
-            <Route path="settings" element={<Settings />} />
-            <Route path="create-schedule" element={<CreateSchedule />} />
-            <Route path="groups" element={<React.Suspense fallback={<div>Đang tải...</div>}><GroupManagement /></React.Suspense>} />
-            <Route path="users" element={<AdminRoute><UserManagement /></AdminRoute>} />
+            <Route path="dashboard" element={lazyPage(<Dashboard />)} />
+            <Route path="analytics" element={lazyPage(<Analytics />)} />
+            <Route path="settings" element={lazyPage(<Settings />)} />
+            <Route path="create-schedule" element={lazyPage(<CreateSchedule />)} />
+            <Route path="groups" element={lazyPage(<GroupManagement />)} />
+            <Route path="users" element={<AdminRoute>{lazyPage(<UserManagement />)}</AdminRoute>} />
           </Route>
 
-          {/* Fallback route - Redirect any unrecognized paths */}
-          <Route path="*" element={<Navigate to="/login" replace />} />
+          {/* Unknown paths get a real 404 instead of a silent redirect to /login (UI-03) */}
+          <Route path="*" element={lazyPage(<NotFound />)} />
         </Routes>
       </BrowserRouter>
     </ConfigProvider>
@@ -116,7 +120,9 @@ const App: React.FC = () => {
   return (
     <ErrorBoundary>
       <ThemeProvider>
-        <AppContent />
+        <AuthProvider>
+          <AppContent />
+        </AuthProvider>
       </ThemeProvider>
     </ErrorBoundary>
   );

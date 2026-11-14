@@ -54,11 +54,11 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
   };
 
   const content = (
-    <div style={{ width: 360, maxHeight: 420, overflowY: 'auto' }}>
+    <div style={{ width: 'min(360px, calc(100vw - 32px))', maxHeight: 420, overflowY: 'auto' }}>
       <div
         style={{
           display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-          paddingBottom: '8px', borderBottom: '1px solid #f0f0f0', marginBottom: '8px',
+          paddingBottom: '8px', borderBottom: '1px solid var(--app-border-secondary)', marginBottom: '8px',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -86,7 +86,7 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
               style={{
                 padding: '10px 8px', borderRadius: '6px', marginBottom: '6px',
                 background: item.isRead ? '#ffffff' : '#e6f7ff',
-                border: item.isRead ? '1px solid #f0f0f0' : '1px solid #bae7ff',
+                border: item.isRead ? '1px solid var(--app-border-secondary)' : '1px solid var(--app-primary-border)',
                 cursor: 'pointer', transition: 'all 0.2s',
               }}
               actions={[
@@ -113,7 +113,7 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
                     <Text strong={!item.isRead} style={{ fontSize: '13px', color: item.isRead ? '#555' : '#1890ff' }}>
                       {item.title}
                     </Text>
-                    <span style={{ fontSize: '11px', color: '#8c8c8c', marginLeft: '8px' }}>
+                    <span style={{ fontSize: '11px', color: 'var(--app-text-tertiary)', marginLeft: '8px' }}>
                       {dayjs(item.createdAt).locale(i18n.language || 'vi').fromNow()}
                     </span>
                   </div>
@@ -123,7 +123,7 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
                     <div style={{ fontSize: '12px', color: item.isRead ? '#666' : '#262626', marginTop: '2px' }}>
                       {item.message}
                     </div>
-                    <div style={{ fontSize: '10px', color: '#bfbfbf', marginTop: '4px' }}>
+                    <div style={{ fontSize: '10px', color: 'var(--app-text-quaternary)', marginTop: '4px' }}>
                       {dayjs(item.createdAt).format('HH:mm - DD/MM/YYYY')}
                       {item.isRead && item.readAt && (
                         <span style={{ marginLeft: '8px', color: '#52c41a' }}>✓ {t('nav.read')}</span>

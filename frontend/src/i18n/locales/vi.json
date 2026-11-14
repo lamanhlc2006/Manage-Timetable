@@ -258,7 +258,14 @@
     "reminderCustomInput": "Nhắc trước (phút)",
     "reminderMinutesUnit": "phút",
     "tagInvalidChars": "Thẻ không được chứa ký tự đặc biệt",
-    "viewEventTitle": "Chi tiết sự kiện"
+    "viewEventTitle": "Chi tiết sự kiện",
+    "eventNotFound": "Không tìm thấy sự kiện (có thể đã bị xoá).",
+    "exportData": "Xuất dữ liệu",
+    "importIcs": "Nhập .ics",
+    "loadError": "Không thể tải danh sách thời gian biểu.",
+    "moreActions": "Thêm thao tác",
+    "saveAnyway": "Vẫn lưu dù trùng lịch",
+    "timeline": "Timeline"
   },
   "pomodoro": {
     "title": "Pomodoro Focus Timer",
@@ -317,7 +324,21 @@
     "categoryByWeek": "Phân bổ giờ theo danh mục (tuần)",
     "completionKPI": "Tỷ lệ hoàn thành",
     "completionKPIDesc": "Sự kiện hoàn thành / Tổng số sự kiện",
-    "weeklyTrend": "Xu hướng giờ làm việc"
+    "weeklyTrend": "Xu hướng giờ làm việc",
+    "heatCell": "{{day}} {{hour}}:00 — {{count}} sự kiện",
+    "hoursAxis": "Giờ",
+    "lastYear": "12 tháng qua",
+    "minutesShort": "phút",
+    "noneYet": "Chưa có",
+    "otherCategory": "Khác",
+    "sectionError": "Không tải được phần này. Các phần khác vẫn hiển thị bình thường.",
+    "dow0": "CN",
+    "dow1": "T2",
+    "dow2": "T3",
+    "dow3": "T4",
+    "dow4": "T5",
+    "dow5": "T6",
+    "dow6": "T7"
   },
   "settings": {
     "title": "Cài Đặt Hệ Thống",
@@ -366,7 +387,11 @@
     "notifEmailLabel": "Email nhận thông báo",
     "notifEmailPlaceholder": "Để trống sẽ dùng email tài khoản",
     "notificationsTab": "Thông báo",
-    "revokeFeed": "Thu hồi link"
+    "revokeFeed": "Thu hồi link",
+    "iconPlaceholder": "Nhập emoji...",
+    "timezoneDefault": "Mặc định của hệ thống ({{zone}})",
+    "timezoneLabel": "Múi giờ",
+    "timezoneTooltip": "Dùng cho giờ trong thông báo nhắc lịch, thống kê theo ngày/giờ và khi áp dụng template."
   },
   "userMgmt": {
     "title": "Quản Lý Người Dùng (Admin)",
@@ -417,7 +442,18 @@
     "updated": "Đã cập nhật nhóm",
     "username": "Tên người dùng",
     "usernamePlaceholder": "Nhập username",
-    "viewCalendar": "Xem lịch"
+    "viewCalendar": "Xem lịch",
+    "accept": "Chấp nhận",
+    "decline": "Từ chối",
+    "invite": "Mời",
+    "inviteAccepted": "Đã tham gia nhóm",
+    "inviteDeclined": "Đã từ chối lời mời",
+    "inviteMember": "Mời thành viên",
+    "inviteSent": "Đã gửi lời mời — người được mời cần chấp nhận để vào nhóm",
+    "invitedBy": "{{owner}} mời bạn tham gia với quyền {{role}}",
+    "loadCalendarError": "Không thể tải lịch nhóm.",
+    "pendingInvites": "Lời mời tham gia nhóm",
+    "waitingForAnswer": "Đang chờ trả lời:"
   },
   "share": {
     "copied": "Đã sao chép link!",
@@ -450,6 +486,57 @@
     "empty": "Chưa có mẫu nào",
     "selectDate": "Vui lòng chọn ngày bắt đầu",
     "startDate": "Ngày bắt đầu",
-    "title": "Mẫu lịch trình"
+    "title": "Mẫu lịch trình",
+    "applied": "Đã tạo {{count}} sự kiện từ template",
+    "applyAnyway": "Vẫn tạo",
+    "conflictTitle": "{{count}} sự kiện trong template trùng với lịch hiện có",
+    "conflictsWith": "Trùng với: {{titles}}"
+  },
+  "notFound": {
+    "message": "Trang bạn tìm không tồn tại.",
+    "backHome": "Về trang lịch",
+    "toLogin": "Đến trang đăng nhập"
+  },
+  "exportData": {
+    "title": "Xuất dữ liệu lịch trình",
+    "download": "Tải file về máy",
+    "format": "Định dạng xuất file",
+    "range": "Khoảng thời gian xuất",
+    "thisMonth": "Tháng này ({{month}})",
+    "thisWeek": "Tuần này",
+    "all": "Tất cả (từ {{years}} năm trước đến {{years}} năm sau)",
+    "custom": "Tùy chọn khoảng ngày",
+    "customHint": "Chọn khoảng ngày từ - đến",
+    "pickRange": "Vui lòng chọn khoảng ngày cần xuất.",
+    "empty": "Không có sự kiện nào trong khoảng thời gian đã chọn để xuất file.",
+    "success": "Đã xuất thành công {{count}} sự kiện",
+    "successIcs": "Đã xuất thành công file iCalendar (.ics)",
+    "failed": "Lỗi khi xuất dữ liệu: {{error}}",
+    "pdfTitle": "BÁO CÁO LỊCH TRÌNH CÁ NHÂN"
+  },
+  "icsImport": {
+    "title": "Nhập lịch từ file iCalendar (.ics)",
+    "emptyFile": "File rỗng hoặc không đọc được nội dung.",
+    "noEvents": "Không tìm thấy sự kiện nào trong file .ics.",
+    "parsed": "Đã đọc {{count}} sự kiện từ file {{file}}",
+    "readError": "Lỗi khi đọc file .ics",
+    "selectOne": "Vui lòng chọn ít nhất 1 sự kiện để nhập.",
+    "imported": "Đã nhập {{count}} sự kiện",
+    "skippedDuplicates": "bỏ qua {{count}} sự kiện đã có",
+    "skippedConflicts": "bỏ qua {{count}} sự kiện trùng giờ",
+    "importedConflicts": "{{count}} sự kiện trùng giờ với lịch hiện có",
+    "saveError": "Lỗi khi lưu dữ liệu nhập từ .ics",
+    "colTitle": "Tiêu đề sự kiện",
+    "colStart": "Bắt đầu",
+    "colEnd": "Kết thúc",
+    "colCategory": "Danh mục",
+    "allDay": "Cả ngày",
+    "skipConflicts": "Bỏ qua sự kiện trùng giờ",
+    "importSelected": "Nhập {{count}} sự kiện đã chọn",
+    "dropText": "Nhấp hoặc kéo thả file .ics vào khu vực này để nhập",
+    "dropHint": "Hỗ trợ file iCalendar (.ics) xuất từ Google Calendar, Outlook, Apple Calendar... Sự kiện lặp và sự kiện cả ngày được giữ nguyên.",
+    "readOk": "Đã đọc file: {{file}}",
+    "found": "Tìm thấy {{count}} sự kiện. Chọn những sự kiện cần nhập bên dưới.",
+    "truncated": "Chỉ nhập tối đa {{max}} sự kiện mỗi lần — {{count}} sự kiện còn lại đã bị bỏ qua."
   }
 }

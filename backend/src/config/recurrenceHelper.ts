@@ -188,6 +188,9 @@ export const expandRecurringEvents = (
  * Checks if a proposed schedule time slot or recurring series conflicts with any existing
  * schedule (including recurring virtual instances) for a specific user.
  */
+/** Statuses that no longer occupy time on the calendar (CAL-23). */
+export const INACTIVE_STATUSES = ['cancelled', 'completed'];
+
 export const checkScheduleConflicts = async (
   userId: string,
   start: Date,
@@ -208,6 +211,8 @@ export const checkScheduleConflicts = async (
 
   const query: any = {
     createdBy: userId,
+    // Done or cancelled events don't block the slot (CAL-23)
+    status: { $nin: INACTIVE_STATUSES },
     $or: [
       {
         'recurrence.type': { $exists: true, $ne: 'none' },
@@ -299,6 +304,7 @@ export const suggestNextAvailableSlot = async (
 
   const query: any = {
     createdBy: userId,
+    status: { $nin: INACTIVE_STATUSES },
     $or: [
       {
         'recurrence.type': { $exists: true, $ne: 'none' },
@@ -388,4 +394,86 @@ export const suggestNextAvailableSlot = async (
   }
 
   return null;
+};
+
+/**
+ * Bulk overlap check for imports (INT-07): returns the indexes of proposed events that
+ * overlap an active event already in the user's calendar, plus those that exactly
+ * duplicate one (same title and start). One query for the whole batch.
+ */
+export const findImportConflicts = async (
+  userId: string,
+  proposed: { title: string; startTime: Date; endTime: Date; recurrence?: any }[]
+): Promise<{ overlapping: Set<number>; duplicates: Set<number> }> => {
+  const overlapping = new Set<number>();
+  const duplicates = new Set<number>();
+  if (proposed.length === 0) return { overlapping, duplicates };
+
+  const HORIZON_MS = 180 * 24 * 3600 * 1000;
+  const windowStart = new Date(Math.min(...proposed.map((p) => p.startTime.getTime())));
+  const windowEnd = new Date(
+    Math.max(
+      ...proposed.map((p) =>
+        p.recurrence && p.recurrence.type && p.recurrence.type !== 'none'
+          ? p.startTime.getTime() + HORIZON_MS
+          : p.endTime.getTime()
+      )
+    )
+  );
+
+  const candidates = await Schedule.find({
+    createdBy: userId,
+    status: { $nin: INACTIVE_STATUSES },
+    $or: [
+      {
+        'recurrence.type': { $exists: true, $ne: 'none' },
+        startTime: { $lt: windowEnd },
+        $or: [
+          { 'recurrence.endDate': { $exists: false } },
+          { 'recurrence.endDate': null },
+          { 'recurrence.endDate': { $gte: windowStart } },
+        ],
+      },
+      {
+        $or: [{ 'recurrence.type': { $exists: false } }, { 'recurrence.type': 'none' }],
+        startTime: { $lt: windowEnd },
+        endTime: { $gt: windowStart },
+      },
+    ],
+  });
+
+  const existing = expandRecurringEvents(candidates as any, windowStart, windowEnd).map((e: any) => ({
+    start: new Date(e.startTime).getTime(),
+    end: new Date(e.endTime).getTime(),
+    title: String(e.title || '').trim().toLowerCase(),
+  }));
+  if (existing.length === 0) return { overlapping, duplicates };
+
+  proposed.forEach((p, idx) => {
+    const instances =
+      p.recurrence && p.recurrence.type && p.recurrence.type !== 'none'
+        ? expandRecurringEvents(
+            [{ _id: `import_${idx}`, startTime: p.startTime, endTime: p.endTime, recurrence: p.recurrence } as any],
+            p.startTime,
+            new Date(Math.min(windowEnd.getTime(), p.startTime.getTime() + HORIZON_MS))
+          )
+        : [{ startTime: p.startTime, endTime: p.endTime }];
+    const title = p.title.trim().toLowerCase();
+    const firstStart = p.startTime.getTime();
+
+    if (existing.some((e) => e.start === firstStart && e.title === title)) {
+      duplicates.add(idx);
+      return;
+    }
+    for (const inst of instances) {
+      const s0 = new Date(inst.startTime).getTime();
+      const e0 = new Date(inst.endTime).getTime();
+      if (existing.some((e) => e.start < e0 && e.end > s0)) {
+        overlapping.add(idx);
+        return;
+      }
+    }
+  });
+
+  return { overlapping, duplicates };
 };

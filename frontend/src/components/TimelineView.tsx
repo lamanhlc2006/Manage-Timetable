@@ -115,7 +115,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ schedules, onEventCl
   };
 
   return (
-    <div style={{ background: '#fff', border: '1px solid #f0f0f0', borderRadius: '12px', padding: '16px', overflow: 'hidden' }}>
+    <div style={{ background: 'var(--app-bg-container)', border: '1px solid var(--app-border-secondary)', borderRadius: '12px', padding: '16px', overflow: 'hidden' }}>
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -146,7 +146,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ schedules, onEventCl
         <div style={{ overflowX: 'auto' }}>
           {/* Time axis header */}
           <div style={{ display: 'flex', borderBottom: '2px solid #e8e8e8', marginBottom: 0, minWidth: `${totalWidth + 140}px` }}>
-            <div style={{ width: '140px', flexShrink: 0, padding: '6px 8px', fontWeight: 600, fontSize: 12, color: '#8c8c8c' }}>
+            <div style={{ width: '140px', flexShrink: 0, padding: '6px 8px', fontWeight: 600, fontSize: 12, color: 'var(--app-text-tertiary)' }}>
               {t('calendar.categoryLabel', 'Danh mục')}
             </div>
             {Array.from({ length: config.columns }, (_, i) => (
@@ -158,8 +158,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ schedules, onEventCl
                   textAlign: 'center',
                   padding: '6px 0',
                   fontSize: 11,
-                  color: '#595959',
-                  borderLeft: '1px solid #f0f0f0',
+                  color: 'var(--app-text-secondary)',
+                  borderLeft: '1px solid var(--app-border-secondary)',
                   fontWeight: 500,
                 }}
               >
@@ -207,7 +207,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ schedules, onEventCl
                     fontSize: 13,
                     display: 'flex',
                     alignItems: 'flex-start',
-                    borderRight: '1px solid #f0f0f0',
+                    borderRight: '1px solid var(--app-border-secondary)',
                   }}
                 >
                   <Text ellipsis style={{ maxWidth: '124px' }}>{cat}</Text>
@@ -231,7 +231,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ schedules, onEventCl
                         top: 0,
                         bottom: 0,
                         width: '1px',
-                        backgroundColor: '#f0f0f0',
+                        backgroundColor: 'var(--app-fill)',
                       }}
                     />
                   ))}

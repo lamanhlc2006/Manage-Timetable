@@ -258,7 +258,14 @@
     "reminderCustomInput": "Remind before (minutes)",
     "reminderMinutesUnit": "min",
     "tagInvalidChars": "Tags cannot contain special characters",
-    "viewEventTitle": "Event details"
+    "viewEventTitle": "Event details",
+    "eventNotFound": "Event not found (it may have been deleted).",
+    "exportData": "Export",
+    "importIcs": "Import .ics",
+    "loadError": "Could not load your schedule.",
+    "moreActions": "More actions",
+    "saveAnyway": "Save anyway",
+    "timeline": "Timeline"
   },
   "pomodoro": {
     "title": "Pomodoro Focus Timer",
@@ -317,7 +324,21 @@
     "categoryByWeek": "Hours by category (weekly)",
     "completionKPI": "Completion rate",
     "completionKPIDesc": "Completed events / total events",
-    "weeklyTrend": "Working hours trend"
+    "weeklyTrend": "Working hours trend",
+    "heatCell": "{{day}} {{hour}}:00 — {{count}} events",
+    "hoursAxis": "Hours",
+    "lastYear": "Last 12 months",
+    "minutesShort": "min",
+    "noneYet": "None yet",
+    "otherCategory": "Other",
+    "sectionError": "This section could not be loaded. The rest of the page still works.",
+    "dow0": "Sun",
+    "dow1": "Mon",
+    "dow2": "Tue",
+    "dow3": "Wed",
+    "dow4": "Thu",
+    "dow5": "Fri",
+    "dow6": "Sat"
   },
   "settings": {
     "title": "System Settings",
@@ -366,7 +387,11 @@
     "notifEmailLabel": "Notification email",
     "notifEmailPlaceholder": "Leave empty to use your account email",
     "notificationsTab": "Notifications",
-    "revokeFeed": "Revoke link"
+    "revokeFeed": "Revoke link",
+    "iconPlaceholder": "Type an emoji...",
+    "timezoneDefault": "App default ({{zone}})",
+    "timezoneLabel": "Time zone",
+    "timezoneTooltip": "Used for times in reminders, daily/hourly statistics and when applying templates."
   },
   "userMgmt": {
     "title": "User Management (Admin)",
@@ -417,7 +442,18 @@
     "updated": "Group updated",
     "username": "Username",
     "usernamePlaceholder": "Enter a username",
-    "viewCalendar": "View calendar"
+    "viewCalendar": "View calendar",
+    "accept": "Accept",
+    "decline": "Decline",
+    "invite": "Invite",
+    "inviteAccepted": "You joined the group",
+    "inviteDeclined": "Invitation declined",
+    "inviteMember": "Invite a member",
+    "inviteSent": "Invitation sent — they join once they accept",
+    "invitedBy": "{{owner}} invited you as {{role}}",
+    "loadCalendarError": "Could not load the group calendar.",
+    "pendingInvites": "Group invitations",
+    "waitingForAnswer": "Waiting for an answer:"
   },
   "share": {
     "copied": "Link copied!",
@@ -450,6 +486,57 @@
     "empty": "No templates yet",
     "selectDate": "Please choose a start date",
     "startDate": "Start date",
-    "title": "Schedule templates"
+    "title": "Schedule templates",
+    "applied": "Created {{count}} events from the template",
+    "applyAnyway": "Create anyway",
+    "conflictTitle": "{{count}} template events overlap your calendar",
+    "conflictsWith": "Overlaps: {{titles}}"
+  },
+  "notFound": {
+    "message": "The page you are looking for does not exist.",
+    "backHome": "Back to calendar",
+    "toLogin": "Go to sign in"
+  },
+  "exportData": {
+    "title": "Export schedule data",
+    "download": "Download file",
+    "format": "File format",
+    "range": "Time range",
+    "thisMonth": "This month ({{month}})",
+    "thisWeek": "This week",
+    "all": "Everything ({{years}} years back to {{years}} years ahead)",
+    "custom": "Custom date range",
+    "customHint": "Pick a from - to date range",
+    "pickRange": "Please pick a date range to export.",
+    "empty": "There are no events in the selected range to export.",
+    "success": "Exported {{count}} events",
+    "successIcs": "Exported the iCalendar (.ics) file",
+    "failed": "Export failed: {{error}}",
+    "pdfTitle": "PERSONAL SCHEDULE REPORT"
+  },
+  "icsImport": {
+    "title": "Import from an iCalendar (.ics) file",
+    "emptyFile": "The file is empty or could not be read.",
+    "noEvents": "No events found in the .ics file.",
+    "parsed": "Read {{count}} events from {{file}}",
+    "readError": "Could not read the .ics file",
+    "selectOne": "Select at least one event to import.",
+    "imported": "Imported {{count}} events",
+    "skippedDuplicates": "skipped {{count}} already in your calendar",
+    "skippedConflicts": "skipped {{count}} overlapping events",
+    "importedConflicts": "{{count}} events overlap your calendar",
+    "saveError": "Could not save the imported events",
+    "colTitle": "Event title",
+    "colStart": "Start",
+    "colEnd": "End",
+    "colCategory": "Category",
+    "allDay": "All day",
+    "skipConflicts": "Skip overlapping events",
+    "importSelected": "Import {{count}} selected events",
+    "dropText": "Click or drag a .ics file here to import",
+    "dropHint": "Works with iCalendar (.ics) files from Google Calendar, Outlook, Apple Calendar... Recurring and all-day events are kept.",
+    "readOk": "Read file: {{file}}",
+    "found": "Found {{count}} events. Choose the ones to import below.",
+    "truncated": "At most {{max}} events can be imported at once — the remaining {{count}} were left out."
   }
 }

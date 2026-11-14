@@ -76,7 +76,9 @@ describe('refresh token storage (AUTH-03)', () => {
 
     const res = await request(buildApp()).post('/api/auth/refresh').set('Cookie', `refreshToken=${raw}`);
     expect(res.status).toBe(200);
-    expect(res.body.token).toBeDefined();
+    // AUTH-05: the new access token only travels as an httpOnly cookie
+    expect(res.body.token).toBeUndefined();
+    expect(([] as string[]).concat(res.headers['set-cookie']).some((c) => c.startsWith('accessToken=') && /HttpOnly/i.test(c))).toBe(true);
     expect(RefreshToken.updateMany).not.toHaveBeenCalled();
   });
 
@@ -102,7 +104,8 @@ describe('password change ends other sessions (AUTH-04)', () => {
     expect(res.status).toBe(200);
     expect(RefreshToken.updateMany).toHaveBeenCalledWith({ user: USER_ID, isRevoked: false }, expect.objectContaining({ isRevoked: true }));
     expect(disconnectUserSockets).toHaveBeenCalledWith(USER_ID);
-    expect(res.body.token).toBeDefined();
+    expect(res.body.token).toBeUndefined();
+    expect(([] as string[]).concat(res.headers['set-cookie']).some((c) => c.startsWith('accessToken='))).toBe(true);
     expect(RefreshToken.create).toHaveBeenCalled(); // fresh session for the current device
   });
 

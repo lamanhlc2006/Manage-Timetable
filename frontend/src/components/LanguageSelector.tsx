@@ -2,6 +2,7 @@ import React from 'react';
 import { Select, Segmented } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { changeLanguage } from '../i18n';
+import { updateProfile } from '../services/userService';
 
 interface LanguageSelectorProps {
   type?: 'select' | 'segmented';
@@ -19,6 +20,12 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
 
   const handleChange = (val: string) => {
     changeLanguage(val as 'vi' | 'en');
+    // Reminders and emails are written by the server in this language (NOT-04)
+    if (localStorage.getItem('user') && localStorage.getItem('offlineMode') !== 'true') {
+      updateProfile({ language: val as 'vi' | 'en' }).catch(() => {
+        // not critical: the UI language already changed locally
+      });
+    }
   };
 
   if (type === 'segmented') {

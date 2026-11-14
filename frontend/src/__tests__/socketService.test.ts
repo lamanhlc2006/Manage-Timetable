@@ -19,13 +19,13 @@ const authOptions = () => {
   return (typeof call[0] === 'string' ? call[1] : call[0]) as any;
 };
 
-describe('socketService (RT-01, RT-02)', () => {
+describe('socketService (RT-01, RT-02, AUTH-05)', () => {
   beforeEach(() => {
     disconnectSocket();
     ioMock.mockClear();
     fakeSocket.connect.mockClear();
     fakeSocket.disconnect.mockClear();
-    localStorage.setItem('user', JSON.stringify({ token: 'old-token' }));
+    localStorage.setItem('user', JSON.stringify({ _id: 'u1' }));
   });
 
   it('two subscribers in the same tick share one connection', () => {
@@ -34,12 +34,16 @@ describe('socketService (RT-01, RT-02)', () => {
     expect(ioMock).toHaveBeenCalledTimes(1);
   });
 
-  it('reads the current token on every (re)connect', () => {
+  it('authenticates with the httpOnly cookie, never a JS-held token (AUTH-05)', () => {
     connectSocket();
-    localStorage.setItem('user', JSON.stringify({ token: 'new-token' }));
-    const cb = vi.fn();
-    authOptions().auth(cb);
-    expect(cb).toHaveBeenCalledWith({ token: 'new-token' });
+    expect(authOptions().withCredentials).toBe(true);
+    expect(authOptions().auth).toBeUndefined();
+  });
+
+  it('does not connect without a session', () => {
+    localStorage.removeItem('user');
+    expect(connectSocket()).toBeNull();
+    expect(ioMock).not.toHaveBeenCalled();
   });
 
   it('on an expired token: pauses, asks the API layer to refresh, reconnects afterwards', () => {

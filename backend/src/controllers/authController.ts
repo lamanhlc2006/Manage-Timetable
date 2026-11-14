@@ -14,6 +14,8 @@ import {
   revokeAllSessions,
 } from '../utils/refreshTokens';
 import { disconnectUserSockets } from '../config/socket';
+import { IUser } from '../types';
+import { getUserTimezone } from '../utils/timezone';
 
 const getJwtSecret = (): string => {
   if (!process.env.JWT_SECRET) throw new Error('FATAL: JWT_SECRET environment variable is not configured');
@@ -23,6 +25,20 @@ const getJwtRefreshSecret = (): string => {
   if (!process.env.JWT_REFRESH_SECRET) throw new Error('FATAL: JWT_REFRESH_SECRET environment variable is not configured');
   return process.env.JWT_REFRESH_SECRET;
 };
+
+/** Profile fields the client may cache — no tokens or secrets (AUTH-05, AUTH-08). */
+const publicProfile = (user: IUser) => ({
+  _id: user._id,
+  username: user.username,
+  email: user.email,
+  role: user.role,
+  bufferMinutes: user.bufferMinutes || 0,
+  emailNotifications: user.emailNotifications || false,
+  notificationEmail: user.notificationEmail || '',
+  timezone: getUserTimezone(user),
+  language: user.language || 'vi',
+  hasCustomTimezone: !!user.timezone,
+});
 
 // Helper function to generate Access Token (15 minutes expiration)
 const generateAccessToken = (id: string): string => {
@@ -125,13 +141,8 @@ export const registerUser = async (req: Request, res: Response): Promise<void> =
 
       setAuthCookies(res, accessToken, refreshToken);
 
-      res.status(201).json({
-        _id: user._id,
-        username: user.username,
-        email: user.email,
-        role: user.role,
-        token: accessToken,
-      });
+      // The access token lives only in the httpOnly cookie — never in JS-readable storage (AUTH-05)
+      res.status(201).json(publicProfile(user));
     } else {
       res.status(400).json({ message: 'Dữ liệu người dùng không hợp lệ.' });
     }
@@ -172,13 +183,7 @@ export const loginUser = async (req: Request, res: Response): Promise<void> => {
       // Update lastLoginAt timestamp
       await User.findByIdAndUpdate(user._id, { lastLoginAt: new Date() });
 
-      res.json({
-        _id: user._id,
-        username: user.username,
-        email: user.email,
-        role: user.role,
-        token: accessToken,
-      });
+      res.json(publicProfile(user));
     } else {
       res.status(401).json({ message: 'Email hoặc mật khẩu không chính xác.' });
     }
@@ -227,7 +232,7 @@ export const refreshAccessToken = async (req: Request, res: Response): Promise<v
       }
       const accessToken = generateAccessToken(graceUser._id.toString());
       setAccessCookie(res, accessToken);
-      res.json({ token: accessToken });
+      res.json({ refreshed: true });
       return;
     }
 
@@ -260,9 +265,7 @@ export const refreshAccessToken = async (req: Request, res: Response): Promise<v
 
     setAuthCookies(res, newAccessToken, newRefreshToken);
 
-    res.json({
-      token: newAccessToken,
-    });
+    res.json({ refreshed: true });
   } catch (error: any) {
     handleControllerError(res, error, 'Refresh token error');
   }
@@ -281,14 +284,8 @@ export const getMe = async (req: AuthRequest, res: Response): Promise<void> => {
     }
 
     res.json({
-      _id: req.user._id,
-      username: req.user.username,
-      email: req.user.email,
-      role: req.user.role,
-      bufferMinutes: (req.user as any).bufferMinutes || 0,
-      emailNotifications: (req.user as any).emailNotifications || false,
-      notificationEmail: (req.user as any).notificationEmail || '',
-      calendarFeedToken: (req.user as any).calendarFeedToken || '',
+      ...publicProfile(req.user),
+      calendarFeedToken: req.user.calendarFeedToken || '',
     });
   } catch (error: any) {
     handleControllerError(res, error, 'Profile error');
@@ -325,7 +322,7 @@ export const logoutUser = async (req: Request, res: Response): Promise<void> => 
  * @access  Private
  */
 export const updateProfile = async (req: AuthRequest, res: Response): Promise<void> => {
-  const { username, email, bufferMinutes, emailNotifications, notificationEmail } = req.body;
+  const { username, email, bufferMinutes, emailNotifications, notificationEmail, timezone, language } = req.body;
 
   try {
     if (!req.user) {
@@ -381,17 +378,16 @@ export const updateProfile = async (req: AuthRequest, res: Response): Promise<vo
       (user as any).notificationEmail = notificationEmail ? notificationEmail.toLowerCase().trim() : '';
     }
 
+    if (timezone !== undefined) {
+      // '' resets to the app default; anything else must be a real IANA zone (validated by zod)
+      user.timezone = timezone ? String(timezone) : undefined;
+    }
+
+    if (language !== undefined) user.language = language;
+
     await user.save();
 
-    res.json({
-      _id: user._id,
-      username: user.username,
-      email: user.email,
-      role: user.role,
-      bufferMinutes: (user as any).bufferMinutes || 0,
-      emailNotifications: (user as any).emailNotifications || false,
-      notificationEmail: (user as any).notificationEmail || '',
-    });
+    res.json(publicProfile(user));
   } catch (error: any) {
     handleControllerError(res, error, 'Update profile error');
   }
@@ -441,9 +437,9 @@ export const changePassword = async (req: AuthRequest, res: Response): Promise<v
     // gets a fresh pair so the user stays signed in here
     await revokeAllSessions(user._id);
     disconnectUserSockets(user._id.toString());
-    const token = await startSession(res, user._id.toString());
+    await startSession(res, user._id.toString());
 
-    res.json({ message: 'Đổi mật khẩu thành công.', token });
+    res.json({ message: 'Đổi mật khẩu thành công.' });
   } catch (error: any) {
     handleControllerError(res, error, 'Change password error');
   }
