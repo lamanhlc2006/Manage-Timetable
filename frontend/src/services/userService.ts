@@ -150,6 +150,9 @@ export interface MyProfile {
   emailNotifications: boolean;
   notificationEmail: string;
   calendarFeedToken: string;
+  timezone: string;
+  hasCustomTimezone?: boolean;
+  language?: 'vi' | 'en';
 }
 
 /** Current user's full profile (login response doesn't carry the settings fields). */
@@ -164,6 +167,9 @@ export interface UpdateProfileInput {
   bufferMinutes?: number;
   emailNotifications?: boolean;
   notificationEmail?: string;
+  /** IANA zone; '' resets to the app default */
+  timezone?: string;
+  language?: 'vi' | 'en';
 }
 
 export interface ChangePasswordInput {
@@ -196,10 +202,11 @@ export const updateProfile = async (data: UpdateProfileInput): Promise<UserDetai
   // Update local storage user data
   const userString = localStorage.getItem('user');
   if (userString) {
-    const user = JSON.parse(userString);
-    user.username = response.data.username;
-    user.email = response.data.email;
+    // Keep the cached profile in step with the server (AUTH-08)
+    const user = { ...JSON.parse(userString), ...response.data };
+    delete user.token;
     localStorage.setItem('user', JSON.stringify(user));
+    window.dispatchEvent(new CustomEvent('auth:profile-updated', { detail: user }));
   }
   return response.data;
 };
@@ -209,17 +216,10 @@ export const changePassword = async (data: ChangePasswordInput): Promise<{ messa
     return { message: 'Đổi mật khẩu thành công (Offline Mode)' };
   }
 
-  const response = await api.patch<{ message: string; token?: string }>('/auth/change-password', data);
-  // The server ended every other session and issued a new one for this device (AUTH-04)
-  if (response.data.token) {
-    try {
-      const user = JSON.parse(localStorage.getItem('user') || 'null');
-      if (user) localStorage.setItem('user', JSON.stringify({ ...user, token: response.data.token }));
-    } catch {
-      // ignore cache errors; the new cookie is already set
-    }
-    window.dispatchEvent(new Event('auth:token-refreshed'));
-  }
+  const response = await api.patch<{ message: string }>('/auth/change-password', data);
+  // The server ended every other session and set a new cookie pair for this device
+  // (AUTH-04); let the socket reconnect with it.
+  window.dispatchEvent(new Event('auth:token-refreshed'));
   return response.data;
 };
 

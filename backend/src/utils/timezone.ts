@@ -100,3 +100,18 @@ export const toZonedDateKey = (date: Date, timeZone: string): string => {
   const pad = (n: number) => n.toString().padStart(2, '0');
   return `${p.year}-${pad(p.month)}-${pad(p.day)}`;
 };
+
+/** True when `tz` is an IANA timezone name the runtime understands. */
+export const isValidTimezone = (tz: unknown): tz is string => {
+  if (typeof tz !== 'string' || !tz.trim()) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** The user's own timezone, falling back to APP_TIMEZONE (NOT-04, ANL-02, TPL-02). */
+export const getUserTimezone = (user: { timezone?: string | null } | null | undefined): string =>
+  user && isValidTimezone(user.timezone) ? user.timezone : getDefaultTimezone();

@@ -1,23 +1,26 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Card, Typography, Button, Table, Space, Tag, Modal, Form, Input, ColorPicker,
-  Select, message, Popconfirm, Empty, Tooltip, Badge,
+  Select, message, Popconfirm, Empty, Tooltip, Badge, List, theme,
 } from 'antd';
 import {
   TeamOutlined, PlusOutlined, EditOutlined, DeleteOutlined,
   UserAddOutlined, CrownOutlined, EyeOutlined, FormOutlined,
+  MailOutlined, CheckOutlined, CloseOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import {
   getMyGroups, createGroup, updateGroup, deleteGroup,
   addGroupMember, changeGroupMemberRole, removeGroupMember,
-  GroupItem, GroupMember,
+  getMyInvitations, respondToInvitation, cancelInvitation,
+  GroupItem, GroupMember, GroupInvitation,
 } from '../services/groupService';
 
 const { Title, Text } = Typography;
 
 export const GroupManagement: React.FC = () => {
   const { t } = useTranslation();
+  const { token } = theme.useToken();
   const [groups, setGroups] = useState<GroupItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -36,17 +39,41 @@ export const GroupManagement: React.FC = () => {
     try { return JSON.parse(localStorage.getItem('user') || '{}')._id; } catch { return ''; }
   })();
 
+  const [invitations, setInvitations] = useState<GroupInvitation[]>([]);
+
   const loadGroups = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await getMyGroups();
+      const [data, invites] = await Promise.all([getMyGroups(), getMyInvitations().catch(() => [])]);
       setGroups(data);
+      setInvitations(invites);
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
     }
   }, []);
+
+  // GRP-04: joining a group needs the invitee's consent
+  const handleRespond = async (groupId: string, accept: boolean) => {
+    try {
+      await respondToInvitation(groupId, accept);
+      message.success(accept ? t('group.inviteAccepted') : t('group.inviteDeclined'));
+      loadGroups();
+    } catch (err: any) {
+      message.error(err.response?.data?.message || t('common.error'));
+    }
+  };
+
+  const handleCancelInvite = async (groupId: string, userId: string) => {
+    try {
+      const updated = await cancelInvitation(groupId, userId);
+      setSelectedGroup(updated);
+      setGroups((prev) => prev.map((g) => (g._id === updated._id ? updated : g)));
+    } catch (err: any) {
+      message.error(err.response?.data?.message || t('common.error'));
+    }
+  };
 
   useEffect(() => { loadGroups(); }, [loadGroups]);
 
@@ -90,7 +117,7 @@ export const GroupManagement: React.FC = () => {
       setSelectedGroup(updated);
       setGroups((prev) => prev.map((g) => (g._id === updated._id ? updated : g)));
       setNewMemberUsername('');
-      message.success(t('group.memberAdded', 'Đã thêm thành viên'));
+      message.success(t('group.inviteSent'));
     } catch (err: any) {
       message.error(err.response?.data?.message || t('common.error'));
     } finally {
@@ -245,8 +272,35 @@ export const GroupManagement: React.FC = () => {
         </Button>
       </div>
 
+      {invitations.length > 0 && (
+        <Card title={<><MailOutlined /> {t('group.pendingInvites')}</>} style={{ borderRadius: 12, marginBottom: 16 }}>
+          <List
+            dataSource={invitations}
+            renderItem={(inv) => (
+              <List.Item
+                actions={[
+                  <Button key="accept" type="primary" size="small" icon={<CheckOutlined />} onClick={() => handleRespond(inv.groupId, true)}>
+                    {t('group.accept')}
+                  </Button>,
+                  <Button key="decline" size="small" icon={<CloseOutlined />} onClick={() => handleRespond(inv.groupId, false)}>
+                    {t('group.decline')}
+                  </Button>,
+                ]}
+              >
+                <List.Item.Meta
+                  avatar={<Badge color={inv.color} />}
+                  title={inv.name}
+                  description={t('group.invitedBy', { owner: inv.owner?.username || '?', role: inv.role === 'editor' ? 'Editor' : 'Viewer' })}
+                />
+              </List.Item>
+            )}
+          />
+        </Card>
+      )}
+
       <Card style={{ borderRadius: 12 }}>
         <Table
+          scroll={{ x: true }}
           dataSource={groups}
           columns={columns}
           rowKey="_id"
@@ -293,7 +347,7 @@ export const GroupManagement: React.FC = () => {
         {selectedGroup && (
           <>
             {/* Owner */}
-            <div style={{ marginBottom: 12, padding: '8px 12px', background: '#fffbe6', borderRadius: 8 }}>
+            <div style={{ marginBottom: 12, padding: '8px 12px', background: token.colorWarningBg, borderRadius: 8 }}>
               <CrownOutlined style={{ color: '#faad14', marginRight: 8 }} />
               <Text strong>{typeof selectedGroup.owner === 'string' ? selectedGroup.owner : selectedGroup.owner.username}</Text>
               <Tag color="gold" style={{ marginLeft: 8 }}>Owner</Tag>
@@ -309,11 +363,28 @@ export const GroupManagement: React.FC = () => {
               locale={{ emptyText: t('group.noMembers', 'Chưa có thành viên') }}
             />
 
-            {/* Add member form (owner only) */}
+            {/* Pending invitations (owner only) */}
+            {isOwner(selectedGroup) && (selectedGroup.invitations || []).length > 0 && (
+              <div style={{ marginTop: 12 }}>
+                <Text type="secondary" style={{ display: 'block', marginBottom: 6 }}>{t('group.waitingForAnswer')}</Text>
+                <Space wrap>
+                  {(selectedGroup.invitations || []).map((inv) => {
+                    const u = typeof inv.user === 'string' ? { _id: inv.user, username: inv.user } : inv.user;
+                    return (
+                      <Tag key={u._id} closable onClose={(e) => { e.preventDefault(); handleCancelInvite(selectedGroup._id, u._id); }}>
+                        {u.username} · {inv.role === 'editor' ? 'Editor' : 'Viewer'}
+                      </Tag>
+                    );
+                  })}
+                </Space>
+              </div>
+            )}
+
+            {/* Invite form (owner only) */}
             {isOwner(selectedGroup) && (
-              <div style={{ marginTop: 16, padding: 12, background: '#fafafa', borderRadius: 8 }}>
+              <div style={{ marginTop: 16, padding: 12, background: token.colorFillAlter, borderRadius: 8 }}>
                 <Text strong style={{ display: 'block', marginBottom: 8 }}>
-                  <UserAddOutlined /> {t('group.addMember', 'Thêm thành viên')}
+                  <UserAddOutlined /> {t('group.inviteMember')}
                 </Text>
                 <Space.Compact style={{ width: '100%' }}>
                   <Input
@@ -330,7 +401,7 @@ export const GroupManagement: React.FC = () => {
                     ]}
                   />
                   <Button type="primary" icon={<UserAddOutlined />} loading={addingMember} onClick={handleAddMember}>
-                    {t('group.add', 'Thêm')}
+                    {t('group.invite')}
                   </Button>
                 </Space.Compact>
               </div>

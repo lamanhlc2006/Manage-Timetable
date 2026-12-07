@@ -4,6 +4,7 @@ import { AuthRequest } from '../middlewares/authMiddleware';
 import { handleControllerError } from '../utils/errorHandler';
 import { expandRecurringEvents } from '../config/recurrenceHelper';
 import { computeAdvancedAnalytics } from '../utils/analytics';
+import { getUserTimezone } from '../utils/timezone';
 
 /**
  * @desc    Advanced analytics: time distribution by category, completion rate, weekly trend, heatmap
@@ -37,9 +38,11 @@ export const getAdvancedAnalytics = async (req: AuthRequest, res: Response): Pro
       .select('startTime endTime category status recurrence isAllDay')
       .lean();
 
-    const occurrences = expandRecurringEvents(schedules as any, startDate, rangeEnd)
+    // Weeks, weekdays and hours are those of the user's own timezone (ANL-02)
+    const timeZone = getUserTimezone(req.user);
+    const occurrences = expandRecurringEvents(schedules as any, startDate, rangeEnd, timeZone)
       .filter((o: any) => new Date(o.startTime) >= startDate);
-    const { categoryDistribution, completionTrend, heatmapData } = computeAdvancedAnalytics(occurrences);
+    const { categoryDistribution, completionTrend, heatmapData } = computeAdvancedAnalytics(occurrences, timeZone);
 
     res.json({
       categoryDistribution,

@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import { Schedule } from '../models/Schedule';
 import { Tag } from '../models/Tag';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import { handleControllerError, isValidObjectId } from '../utils/errorHandler';
@@ -94,6 +95,7 @@ export const updateTag = async (req: AuthRequest, res: Response): Promise<void> 
       return;
     }
 
+    const oldName = tag.name;
     if (name !== undefined) {
       const tagName = normalizeTag(name);
       if (!tagName) {
@@ -105,7 +107,18 @@ export const updateTag = async (req: AuthRequest, res: Response): Promise<void> 
     if (color !== undefined) tag.color = color;
 
     await tag.save();
-    res.json(tag);
+
+    // Rename the tag inside the owner's events too (CAT-02). addToSet then pull keeps
+    // events that already carried the new name from getting it twice.
+    let updatedEvents = 0;
+    if (tag.name !== oldName) {
+      const filter = { createdBy: tag.createdBy, tags: oldName };
+      const result = await Schedule.updateMany(filter, { $addToSet: { tags: tag.name } });
+      await Schedule.updateMany(filter, { $pull: { tags: oldName } });
+      updatedEvents = result.matchedCount || 0;
+    }
+
+    res.json({ ...tag.toObject(), updatedEvents });
   } catch (error: any) {
     handleControllerError(res, error, 'Update tag error');
   }

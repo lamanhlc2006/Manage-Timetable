@@ -41,7 +41,7 @@ interface EventFormModalProps {
   categoriesList: { _id?: string; name: string; color: string; icon?: string }[];
   tagsList?: { _id: string; name: string; color: string }[];
   onClose: () => void;
-  onSubmit: (values: any, mode: 'create' | 'edit') => Promise<void>;
+  onSubmit: (values: any, mode: 'create' | 'edit', options?: { force?: boolean }) => Promise<void>;
   recurrenceEditMode?: 'all' | 'current' | 'future';
   instanceDate?: string;
   onManageCategories?: () => void;
@@ -187,7 +187,7 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
     }
   }, [visible]);
 
-  const handleFormSubmit = async () => {
+  const handleFormSubmit = async (force = false) => {
     try {
       const values = await form.validateFields();
       if (values.isAllDay && values.range) {
@@ -215,7 +215,7 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
       setConflictInfo(null);
 
       // Pass processed form values to parent handler
-      await onSubmit(values, mode);
+      await onSubmit(values, mode, force ? { force: true } : undefined);
     } catch (err: any) {
       if (err.errorFields) return; // form validation error, antd handles display
       console.error(err);
@@ -263,7 +263,7 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
       destroyOnHidden
       width={560}
     >
-      <Form form={form} preserve={false} layout="vertical" onFinish={handleFormSubmit}>
+      <Form form={form} preserve={false} layout="vertical" onFinish={() => handleFormSubmit(false)}>
         {(() => {
           try {
             const u = JSON.parse(localStorage.getItem('user') || '{}');
@@ -417,7 +417,7 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
               style={{ width: '100%' }}
               placeholder="1 - 1440"
             />
-            <div style={{ color: '#999', fontSize: '12px', marginTop: '4px' }}>
+            <div style={{ color: 'var(--app-text-tertiary)', fontSize: '12px', marginTop: '4px' }}>
               {t('calendar.reminderCustomHint', 'Tối đa 1440 phút (= 1 ngày)')}
             </div>
           </Form.Item>
@@ -509,11 +509,11 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
                   direction="vertical"
                   style={{
                     width: 'calc(100% - 30px)',
-                    background: '#fafafa',
+                    background: 'var(--app-fill-alter)',
                     padding: '16px',
                     borderRadius: '8px',
                     marginBottom: '16px',
-                    border: '1px solid #f0f0f0',
+                    border: '1px solid var(--app-border-secondary)',
                   }}
                 >
                   <Form.Item name="recurrenceInterval" label={t('calendar.recurrenceIntervalLabel')} initialValue={1} style={{ marginBottom: '12px' }}>
@@ -594,23 +594,24 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
                     </div>
                   ))}
                   {conflictInfo.conflicts.length > 3 && (
-                    <div style={{ fontSize: 13, color: '#999' }}>
+                    <div style={{ fontSize: 13, color: 'var(--app-text-tertiary)' }}>
                       ...{t('calendar.andMore', 'và {{count}} sự kiện khác', { count: conflictInfo.conflicts.length - 3 })}
                     </div>
                   )}
                 </div>
-                {conflictInfo.suggestedSlot && (
-                  <Button
-                    type="primary"
-                    size="small"
-                    onClick={handleApplySuggestedSlot}
-                    style={{ marginTop: 4 }}
-                  >
-                    📅 {t('calendar.moveToSuggested', 'Dời sang')}{' '}
-                    {dayjs(conflictInfo.suggestedSlot.suggestedStart).format('HH:mm')} –{' '}
-                    {dayjs(conflictInfo.suggestedSlot.suggestedEnd).format('HH:mm DD/MM')}
+                <Space wrap style={{ marginTop: 4 }}>
+                  {conflictInfo.suggestedSlot && (
+                    <Button type="primary" size="small" onClick={handleApplySuggestedSlot}>
+                      📅 {t('calendar.moveToSuggested', 'Dời sang')}{' '}
+                      {dayjs(conflictInfo.suggestedSlot.suggestedStart).format('HH:mm')} –{' '}
+                      {dayjs(conflictInfo.suggestedSlot.suggestedEnd).format('HH:mm DD/MM')}
+                    </Button>
+                  )}
+                  {/* CAL-22: the user may keep the overlap on purpose */}
+                  <Button size="small" danger onClick={() => handleFormSubmit(true)}>
+                    {t('calendar.saveAnyway')}
                   </Button>
-                )}
+                </Space>
               </div>
             }
           />

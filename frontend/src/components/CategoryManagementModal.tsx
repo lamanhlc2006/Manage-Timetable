@@ -82,8 +82,8 @@ export const CategoryManagementModal: React.FC<CategoryManagementModalProps> = (
       footer={null}
       destroyOnHidden
     >
-      <div style={{ marginBottom: '20px', padding: '12px', background: '#fafafa', borderRadius: '8px', border: '1px solid #f0f0f0' }}>
-        <div style={{ fontSize: '13px', fontWeight: 600, marginBottom: '8px', color: '#595959' }}>
+      <div style={{ marginBottom: '20px', padding: '12px', background: 'var(--app-fill-alter)', borderRadius: '8px', border: '1px solid var(--app-border-secondary)' }}>
+        <div style={{ fontSize: '13px', fontWeight: 600, marginBottom: '8px', color: 'var(--app-text-secondary)' }}>
           {editingCatId ? t('settings.editCategory') : t('settings.addCategory')}
         </div>
         <Space wrap size="small">

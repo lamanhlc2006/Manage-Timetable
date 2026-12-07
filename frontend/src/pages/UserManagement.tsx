@@ -357,6 +357,7 @@ export const UserManagement: React.FC = () => {
           columns={columns}
           dataSource={users}
           rowKey="_id"
+          scroll={{ x: 'max-content' }}
           loading={loading}
           pagination={{
             current: page,

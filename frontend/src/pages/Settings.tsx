@@ -23,8 +23,20 @@ import {
   LinkOutlined,
   CopyOutlined,
 } from '@ant-design/icons';
-import { Switch } from 'antd';
+import { Switch, Select } from 'antd';
 import { useTranslation } from 'react-i18next';
+import { IconPicker } from '../components/IconPicker';
+
+/** IANA zones the browser knows, with a short fallback list for older browsers. */
+const timezoneOptions: string[] = (() => {
+  try {
+    const list = (Intl as any).supportedValuesOf?.('timeZone');
+    if (Array.isArray(list) && list.length) return list;
+  } catch {
+    // fall through
+  }
+  return ['Asia/Ho_Chi_Minh', 'Asia/Bangkok', 'Asia/Singapore', 'Asia/Tokyo', 'Europe/London', 'Europe/Paris', 'America/New_York', 'America/Los_Angeles', 'Australia/Sydney', 'UTC'];
+})();
 import { updateProfile, changePassword, generateFeedToken, revokeFeedToken, fetchMyProfile } from '../services/userService';
 import { fetchCategories, createCategory, updateCategory, deleteCategory, CategoryItem } from '../services/categoryService';
 import { fetchTags, createTagApi, updateTag, deleteTag, TagItem } from '../services/tagService';
@@ -48,6 +60,8 @@ export const Settings: React.FC = () => {
   const [profileLoading, setProfileLoading] = useState(false);
   // True once the real profile came from the server; until then unchanged fields aren't sent
   const [profileLoaded, setProfileLoaded] = useState(false);
+  /** Zone the server is using for this user right now (custom or the app default) */
+  const [serverTimezone, setServerTimezone] = useState('');
   const [emailNotifEnabled, setEmailNotifEnabled] = useState(false);
   const [notifEmail, setNotifEmail] = useState('');
   const [notifSaving, setNotifSaving] = useState(false);
@@ -166,7 +180,9 @@ export const Settings: React.FC = () => {
         username: user.username,
         email: user.email,
         bufferMinutes: user.bufferMinutes ?? 0,
+        timezone: user.hasCustomTimezone ? user.timezone : '',
       });
+      setServerTimezone(user.timezone || '');
       setEmailNotifEnabled(!!user.emailNotifications);
       setNotifEmail(user.notificationEmail || user.email || '');
       setCalendarFeedToken(user.calendarFeedToken || '');
@@ -187,7 +203,7 @@ export const Settings: React.FC = () => {
         setProfileLoaded(true);
         try {
           const cached = JSON.parse(localStorage.getItem('user') || '{}');
-          localStorage.setItem('user', JSON.stringify({ ...cached, ...profile, token: cached.token }));
+          localStorage.setItem('user', JSON.stringify({ ...cached, ...profile }));
         } catch {
           // ignore cache write errors
         }
@@ -298,6 +314,10 @@ export const Settings: React.FC = () => {
         // Never send a placeholder value the user didn't set
         ...(profileLoaded || profileForm.isFieldTouched('bufferMinutes')
           ? { bufferMinutes: values.bufferMinutes }
+          : {}),
+        // Reminders, analytics and templates use this zone ('' = app default)
+        ...(profileLoaded || profileForm.isFieldTouched('timezone')
+          ? { timezone: values.timezone || '' }
           : {}),
       });
       // Update localStorage with new bufferMinutes
@@ -618,6 +638,28 @@ export const Settings: React.FC = () => {
                 60: '60',
               }}
               tooltip={{ formatter: (val) => `${val} ${t('settings.minutes', 'phút')}` }}
+            />
+          </Form.Item>
+
+          <Form.Item
+            name="timezone"
+            label={
+              <Space>
+                <GlobalOutlined />
+                {t('settings.timezoneLabel')}
+              </Space>
+            }
+            tooltip={t('settings.timezoneTooltip')}
+          >
+            <Select
+              showSearch
+              allowClear
+              placeholder={t('settings.timezoneDefault', { zone: serverTimezone })}
+              options={[
+                { value: '', label: t('settings.timezoneDefault', { zone: serverTimezone }) },
+                ...timezoneOptions.map((tz) => ({ value: tz, label: tz })),
+              ]}
+              style={{ maxWidth: 360 }}
             />
           </Form.Item>
 
@@ -1081,27 +1123,7 @@ export const Settings: React.FC = () => {
           </Form.Item>
 
           <Form.Item name="icon" label={t('settings.icon')}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <Input
-                placeholder="Nhập emoji..."
-                value={catForm.getFieldValue('icon')}
-                onChange={(e) => catForm.setFieldsValue({ icon: e.target.value })}
-                style={{ width: '120px' }}
-              />
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                {presetEmojis.map((emoji) => (
-                  <Button
-                    key={emoji}
-                    size="small"
-                    type="text"
-                    onClick={() => catForm.setFieldsValue({ icon: emoji })}
-                    style={{ fontSize: '16px', padding: '2px 6px' }}
-                  >
-                    {emoji}
-                  </Button>
-                ))}
-              </div>
-            </div>
+            <IconPicker presets={presetEmojis} placeholder={t('settings.iconPlaceholder')} />
           </Form.Item>
 
           <Form.Item

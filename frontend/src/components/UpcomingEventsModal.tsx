@@ -112,7 +112,7 @@ export const UpcomingEventsModal: React.FC<UpcomingEventsModalProps> = ({
                     }
                     description={
                       <Space direction="vertical" size={2} style={{ marginTop: '4px', width: '100%' }}>
-                        <Space style={{ color: '#595959', fontSize: '13px' }}>
+                        <Space style={{ color: 'var(--app-text-secondary)', fontSize: '13px' }}>
                           <ClockCircleOutlined />
                           <span>
                             {start.format('HH:mm DD/MM')} - {end.format('HH:mm')} ({start.fromNow()})

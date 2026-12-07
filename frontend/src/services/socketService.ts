@@ -5,17 +5,8 @@ let socket: Socket | null = null;
 // Set after an auth failure until the API layer reports a fresh access token
 let waitingForToken = false;
 
-const readToken = (): string | null => {
-  const direct = localStorage.getItem('token');
-  if (direct) return direct;
-  try {
-    const user = JSON.parse(localStorage.getItem('user') || 'null');
-    return user?.token || null;
-  } catch (e) {
-    console.error('Error parsing user for socket token', e);
-    return null;
-  }
-};
+/** Signed in? The credential itself is the httpOnly cookie, which JS can't (and needn't) read (AUTH-05). */
+const hasSession = (): boolean => !!localStorage.getItem('user');
 
 /** Same origin by default (Vite proxies /socket.io in dev); VITE_API_BASE_URL overrides. */
 const socketUrl = (): string | undefined =>
@@ -29,7 +20,7 @@ const isAuthError = (msg: string) =>
  * even while it is still connecting, instead of opening a second one.
  */
 export const connectSocket = (): Socket | null => {
-  if (!readToken()) return null;
+  if (!hasSession()) return null;
 
   if (socket) {
     if (!socket.connected && !socket.active && !waitingForToken) socket.connect();
@@ -37,8 +28,9 @@ export const connectSocket = (): Socket | null => {
   }
 
   const options = {
-    // Read the token on every (re)connect so a refreshed token is picked up (RT-02)
-    auth: (cb: (data: object) => void) => cb({ token: readToken() }),
+    // The accessToken cookie travels with the handshake; every reconnect sends the
+    // current (refreshed) cookie (RT-02, AUTH-05)
+    withCredentials: true,
     transports: ['websocket', 'polling'],
     autoConnect: true,
   };
@@ -91,6 +83,8 @@ export const subscribeToScheduleEvents = (callbacks: {
   onCreated?: (schedule: any) => void;
   onUpdated?: (schedule: any) => void;
   onDeleted?: (data: { id: string }) => void;
+  /** Bulk change (import, template, Google sync, series split): refetch (RT-05) */
+  onChanged?: (data: { reason: string; count?: number }) => void;
   onNotificationNew?: (notification: any) => void;
 }) => {
   const s = connectSocket();
@@ -99,12 +93,14 @@ export const subscribeToScheduleEvents = (callbacks: {
   if (callbacks.onCreated) s.on('schedule:created', callbacks.onCreated);
   if (callbacks.onUpdated) s.on('schedule:updated', callbacks.onUpdated);
   if (callbacks.onDeleted) s.on('schedule:deleted', callbacks.onDeleted);
+  if (callbacks.onChanged) s.on('schedule:changed', callbacks.onChanged);
   if (callbacks.onNotificationNew) s.on('notification:new', callbacks.onNotificationNew);
 
   return () => {
     if (callbacks.onCreated) s.off('schedule:created', callbacks.onCreated);
     if (callbacks.onUpdated) s.off('schedule:updated', callbacks.onUpdated);
     if (callbacks.onDeleted) s.off('schedule:deleted', callbacks.onDeleted);
+    if (callbacks.onChanged) s.off('schedule:changed', callbacks.onChanged);
     if (callbacks.onNotificationNew) s.off('notification:new', callbacks.onNotificationNew);
   };
 };

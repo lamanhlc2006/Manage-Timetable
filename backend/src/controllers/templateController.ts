@@ -1,5 +1,8 @@
 import { Response } from 'express';
-import { Template } from '../models/Template';
+import { Template, ITemplateEvent } from '../models/Template';
+import { checkScheduleConflicts } from '../config/recurrenceHelper';
+import { emitSchedulesChanged } from '../config/socket';
+import { getUserTimezone, zonedTimeToUtc, toZonedDateKey } from '../utils/timezone';
 import { Schedule } from '../models/Schedule';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import { handleControllerError } from '../utils/errorHandler';
@@ -20,8 +23,7 @@ export const createTemplate = async (req: AuthRequest, res: Response): Promise<v
   try {
     if (!req.user) { res.status(401).json({ message: 'Unauthorized' }); return; }
     const { name, description, icon, category, events } = req.body;
-    if (!name?.trim()) { res.status(400).json({ message: 'Tên template không được để trống' }); return; }
-    if (!events?.length) { res.status(400).json({ message: 'Template cần ít nhất 1 sự kiện' }); return; }
+    // name / events (incl. end after start) are validated by createTemplateSchema (TPL-03)
     const template = await Template.create({
       name: name.trim(),
       description: description?.trim(),
@@ -49,40 +51,84 @@ export const deleteTemplate = async (req: AuthRequest, res: Response): Promise<v
   } catch (error: any) { handleControllerError(res, error, 'Delete template error'); }
 };
 
+/**
+ * Instants of every template event when the template starts on `startDay` (YYYY-MM-DD)
+ * in `timeZone` (TPL-02). Pure, so it can be tested without a database.
+ */
+export const buildTemplateOccurrences = (
+  events: ITemplateEvent[],
+  startDay: string,
+  timeZone: string
+): { event: ITemplateEvent; start: Date; end: Date }[] => {
+  const [year, month, day] = startDay.split('-').map(Number);
+  return events.map((ev) => {
+    const offset = ev.dayOffset || 0;
+    const at = (hour: number, minute: number) =>
+      zonedTimeToUtc({ year, month, day: day + offset, hour, minute: minute || 0, second: 0, millisecond: 0 }, timeZone);
+    return { event: ev, start: at(ev.startHour, ev.startMinute), end: at(ev.endHour, ev.endMinute) };
+  });
+};
+
+/** Calendar day the user picked: "YYYY-MM-DD" as is, or an ISO instant read in their timezone. */
+const resolveStartDay = (startDate: string, timeZone: string): string =>
+  /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? startDate : toZonedDateKey(new Date(startDate), timeZone);
+
 // POST /api/templates/:id/apply — Apply template (batch create schedules)
 export const applyTemplate = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     if (!req.user) { res.status(401).json({ message: 'Unauthorized' }); return; }
-    const template = await Template.findById(req.params.id);
-    if (!template) { res.status(404).json({ message: 'Template không tồn tại' }); return; }
-    const { startDate } = req.body;
-    if (!startDate) { res.status(400).json({ message: 'Vui lòng chọn ngày bắt đầu' }); return; }
-    const base = new Date(startDate);
-    base.setHours(0, 0, 0, 0);
-
-    const schedules = template.events.map((ev) => {
-      const start = new Date(base);
-      start.setDate(start.getDate() + (ev.dayOffset || 0));
-      start.setHours(ev.startHour, ev.startMinute, 0, 0);
-
-      const end = new Date(base);
-      end.setDate(end.getDate() + (ev.dayOffset || 0));
-      end.setHours(ev.endHour, ev.endMinute, 0, 0);
-
-      return {
-        title: ev.title,
-        description: ev.description || '',
-        startTime: start,
-        endTime: end,
-        color: ev.color || '#1890ff',
-        category: ev.category || template.category || 'Học tập',
-        createdBy: req.user!._id,
-        status: 'pending',
-        priority: 'medium',
-      };
+    // TPL-01: only system templates or the user's own — not someone else's private one
+    const template = await Template.findOne({
+      _id: req.params.id,
+      $or: [{ isSystem: true }, { createdBy: req.user._id }],
     });
+    if (!template) { res.status(404).json({ message: 'Template không tồn tại' }); return; }
+
+    const { startDate, force } = req.body as { startDate: string; timezone?: string; force?: boolean };
+    // TPL-02: computed on the user's wall clock, not the server's timezone
+    const timeZone = req.body.timezone || getUserTimezone(req.user);
+    const startDay = resolveStartDay(startDate, timeZone);
+    const occurrences = buildTemplateOccurrences(template.events, startDay, timeZone);
+    const userId = req.user._id.toString();
+
+    // TPL-03: report overlaps instead of silently double-booking (unless forced)
+    if (!force) {
+      const buffer = req.user.bufferMinutes || 0;
+      const conflicts: { title: string; startTime: string; endTime: string; conflictsWith: string[] }[] = [];
+      for (const occ of occurrences) {
+        const overlapping = await checkScheduleConflicts(userId, occ.start, occ.end, undefined, undefined, buffer);
+        if (overlapping.length > 0) {
+          conflicts.push({
+            title: occ.event.title,
+            startTime: occ.start.toISOString(),
+            endTime: occ.end.toISOString(),
+            conflictsWith: overlapping.map((o: any) => o.title),
+          });
+        }
+      }
+      if (conflicts.length > 0) {
+        res.status(409).json({
+          message: `${conflicts.length} sự kiện trong template bị trùng lịch hiện có`,
+          conflicts,
+        });
+        return;
+      }
+    }
+
+    const schedules = occurrences.map(({ event: ev, start, end }) => ({
+      title: ev.title,
+      description: ev.description || '',
+      startTime: start,
+      endTime: end,
+      color: ev.color || '#1890ff',
+      category: ev.category || template.category || 'Học tập',
+      createdBy: req.user!._id,
+      status: 'pending',
+      priority: 'medium',
+    }));
 
     const created = await Schedule.insertMany(schedules);
+    emitSchedulesChanged(userId, { reason: 'template', count: created.length });
     res.status(201).json({ message: `Đã tạo ${created.length} sự kiện từ template`, count: created.length });
   } catch (error: any) { handleControllerError(res, error, 'Apply template error'); }
 };

@@ -18,3 +18,12 @@ export const normalizeTags = (tags: unknown): string[] => {
   if (!Array.isArray(tags)) return [];
   return [...new Set(tags.map(normalizeTag).filter(Boolean))];
 };
+
+/** Escapes text for safe insertion into HTML (NOT-05). */
+export const escapeHtml = (text: unknown): string =>
+  String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');

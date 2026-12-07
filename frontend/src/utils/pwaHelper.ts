@@ -2,6 +2,14 @@ import { syncOfflineQueue } from '../services/offlineSync';
 import api from '../services/api';
 
 export const registerServiceWorker = () => {
+  // PWA-08: never in dev — the SW would cache Vite's /src/* modules and fight HMR.
+  // A worker left over from an earlier dev session is removed.
+  if (!import.meta.env.PROD) {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations?.().then((regs) => regs.forEach((r) => r.unregister())).catch(() => {});
+    }
+    return;
+  }
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker

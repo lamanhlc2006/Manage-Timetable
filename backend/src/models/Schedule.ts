@@ -105,6 +105,14 @@ const ScheduleSchema = new Schema<ISchedule>(
       type: Boolean,
       default: false,
     },
+    // Google's `updated` of the version we last pushed/pulled (INT-04 conflict rule)
+    googleUpdatedAt: {
+      type: Date,
+    },
+    // Idempotency key of a create replayed from the offline queue (PWA-04)
+    clientId: {
+      type: String,
+    },
   },
   {
     timestamps: true,
@@ -115,6 +123,16 @@ const ScheduleSchema = new Schema<ISchedule>(
 ScheduleSchema.pre('validate', function (next) {
   if (!this.isAllDay && this.startTime && this.endTime && this.startTime >= this.endTime) {
     this.invalidate('endTime', 'End time must be after start time');
+  }
+  next();
+});
+
+// INT-04: any local change to what Google shows marks the event dirty, so the next
+// sync pushes it. Saves made by the sync itself set $locals.fromGoogle.
+const GOOGLE_FIELDS = ['title', 'description', 'startTime', 'endTime', 'isAllDay', 'recurrence', 'status'];
+ScheduleSchema.pre('save', function (next) {
+  if (!this.isNew && this.googleEventId && !(this as any).$locals?.fromGoogle && GOOGLE_FIELDS.some((f) => this.isModified(f))) {
+    this.syncedWithGoogle = false;
   }
   next();
 });
@@ -146,6 +164,8 @@ ScheduleSchema.index({ createdBy: 1, startTime: 1 });
 ScheduleSchema.index({ parentEvent: 1 }, { partialFilterExpression: { parentEvent: { $exists: true } } });
 // Google sync matches remote events per user
 ScheduleSchema.index({ createdBy: 1, googleEventId: 1 }, { partialFilterExpression: { googleEventId: { $exists: true } } });
+// One event per offline-create key and user (PWA-04)
+ScheduleSchema.index({ createdBy: 1, clientId: 1 }, { unique: true, partialFilterExpression: { clientId: { $type: 'string' } } });
 // Reminder cron (every minute): pending events by start time
 ScheduleSchema.index({ status: 1, startTime: 1 });
 

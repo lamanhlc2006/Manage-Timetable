@@ -3,7 +3,8 @@ import {
   CalendarOutlined,
   BarChartOutlined,
   SettingOutlined,
-  PlusCircleOutlined,
+  TeamOutlined,
+  UserOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -18,11 +19,15 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ isAdmin, theme
   const navigate = useNavigate();
   const location = useLocation();
 
+  // UI-02: Groups (and Users for admins) were unreachable on mobile. The legacy
+  // create-schedule page is left out — events are created from the calendar.
+  const iconStyle = { fontSize: '19px', marginBottom: '2px' };
   const tabs = [
-    { key: '/dashboard', icon: <CalendarOutlined style={{ fontSize: '19px', marginBottom: '2px' }} />, label: t('nav.timetable') },
-    { key: '/analytics', icon: <BarChartOutlined style={{ fontSize: '19px', marginBottom: '2px' }} />, label: t('nav.analytics') },
-    ...(isAdmin ? [{ key: '/create-schedule', icon: <PlusCircleOutlined style={{ fontSize: '19px', marginBottom: '2px' }} />, label: t('nav.createSchedule') }] : []),
-    { key: '/settings', icon: <SettingOutlined style={{ fontSize: '19px', marginBottom: '2px' }} />, label: t('nav.settings') },
+    { key: '/dashboard', icon: <CalendarOutlined style={iconStyle} />, label: t('nav.timetable') },
+    { key: '/analytics', icon: <BarChartOutlined style={iconStyle} />, label: t('nav.analytics') },
+    { key: '/groups', icon: <TeamOutlined style={iconStyle} />, label: t('nav.groups', 'Nhóm') },
+    ...(isAdmin ? [{ key: '/users', icon: <UserOutlined style={iconStyle} />, label: t('nav.userManagement') }] : []),
+    { key: '/settings', icon: <SettingOutlined style={iconStyle} />, label: t('nav.settings') },
   ];
 
   return (
@@ -53,7 +58,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ isAdmin, theme
             }}
           >
             {tab.icon}
-            <span style={{ fontSize: '11px', fontWeight: isActive ? 600 : 400 }}>{tab.label}</span>
+            <span style={{ fontSize: '11px', fontWeight: isActive ? 600 : 400, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', padding: '0 2px' }}>{tab.label}</span>
           </div>
         );
       })}

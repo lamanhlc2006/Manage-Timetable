@@ -45,7 +45,26 @@ export const deleteTemplate = async (id: string): Promise<void> => {
   await api.delete(`/templates/${id}`);
 };
 
-export const applyTemplate = async (id: string, startDate: string): Promise<{ message: string; count: number }> => {
-  const response = await api.post<{ message: string; count: number }>(`/templates/${id}/apply`, { startDate });
+export interface TemplateConflict {
+  title: string;
+  startTime: string;
+  endTime: string;
+  conflictsWith: string[];
+}
+
+/**
+ * Applies a template starting on a calendar day (YYYY-MM-DD) — not an instant, so the
+ * server places events on the user's wall clock whatever its own timezone (TPL-02).
+ * A 409 carries `conflicts`; call again with `force` to create anyway (TPL-03).
+ */
+export const applyTemplate = async (
+  id: string,
+  startDate: string,
+  options: { force?: boolean } = {}
+): Promise<{ message: string; count: number }> => {
+  const response = await api.post<{ message: string; count: number }>(`/templates/${id}/apply`, {
+    startDate,
+    ...(options.force ? { force: true } : {}),
+  });
   return response.data;
 };

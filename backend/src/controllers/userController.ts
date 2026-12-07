@@ -16,9 +16,10 @@ import { disconnectUserSockets } from '../config/socket';
  */
 export const getUsers = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const page = parseInt(req.query.page as string) || 1;
-    const limit = parseInt(req.query.limit as string) || 10;
-    const search = (req.query.search as string) || '';
+    // Clamp paging so page<=0 can't produce a negative skip and limit can't dump the table (AUTH-06)
+    const page = Math.max(1, parseInt(String(req.query.page), 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit), 10) || 10));
+    const search = typeof req.query.search === 'string' ? req.query.search : '';
 
     const query: any = {};
 
@@ -41,15 +42,16 @@ export const getUsers = async (req: AuthRequest, res: Response): Promise<void> =
 
     const pages = Math.ceil(total / limit);
 
-    const usersWithStats = await Promise.all(
-      users.map(async (u) => {
-        const scheduleCount = await Schedule.countDocuments({ createdBy: u._id });
-        return {
-          ...u.toObject(),
-          scheduleCount,
-        };
-      })
-    );
+    // One grouped count for the whole page instead of a query per user (AUTH-06)
+    const counts = await Schedule.aggregate([
+      { $match: { createdBy: { $in: users.map((u) => u._id) } } },
+      { $group: { _id: '$createdBy', count: { $sum: 1 } } },
+    ]);
+    const countByUser = new Map(counts.map((c: any) => [String(c._id), c.count as number]));
+    const usersWithStats = users.map((u) => ({
+      ...u.toObject(),
+      scheduleCount: countByUser.get(String(u._id)) || 0,
+    }));
 
     res.json({
       users: usersWithStats,

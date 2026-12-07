@@ -4,10 +4,10 @@ import { Schedule } from '../models/Schedule';
 import { Notification } from '../models/Notification';
 import { User } from '../models/User';
 import { AuthRequest } from '../middlewares/authMiddleware';
-import { expandRecurringEvents, checkScheduleConflicts, suggestNextAvailableSlot } from '../config/recurrenceHelper';
+import { expandRecurringEvents, checkScheduleConflicts, suggestNextAvailableSlot, findImportConflicts } from '../config/recurrenceHelper';
 import { escapeRegex, normalizeTags } from '../utils/stringUtils';
 import { handleControllerError, isValidObjectId } from '../utils/errorHandler';
-import { emitScheduleCreated, emitScheduleUpdated, emitScheduleDeleted } from '../config/socket';
+import { emitScheduleCreated, emitScheduleUpdated, emitScheduleDeleted, emitSchedulesChanged } from '../config/socket';
 import {
   resolveOccurrenceTimes,
   shiftMasterTimes,
@@ -15,7 +15,8 @@ import {
   splitExceptions,
   plainRecurrence,
 } from '../utils/recurrenceEdit';
-import { findGroupRole, canEditInGroup, canModifySchedule, groupAudience } from '../utils/groupAccess';
+import { findGroupRole, canEditInGroup, canModifySchedule, canViewSchedule, groupAudience } from '../utils/groupAccess';
+import { queueGoogleDeletes } from '../services/googleCalendarService';
 
 /** Realtime fan-out of a group event to every member except the ones already notified. */
 const broadcastToGroup = async (groupId: unknown, emit: (userId: string) => void, skip: string[] = []) => {
@@ -99,25 +100,38 @@ export const importIcsSchedules = async (req: AuthRequest, res: Response): Promi
       return;
     }
 
-    const { events } = req.body;
-    if (!Array.isArray(events) || events.length === 0) {
-      res.status(400).json({ message: 'Danh sách sự kiện nhập không hợp lệ hoặc trống' });
-      return;
-    }
+    // Shape and size (max 1000) are checked by importIcsSchema (INT-07)
+    const { events, skipConflicts } = req.body as { events: any[]; skipConflicts?: boolean };
 
-    const validSchedules = events.map((item: any) => ({
-      title: item.title ? String(item.title).trim() : 'Sự kiện nhập',
-      description: item.description ? String(item.description).trim() : '',
-      startTime: new Date(item.startTime),
-      endTime: new Date(item.endTime),
-      color: item.color || '#1890ff',
-      category: item.category || 'Nhập từ file',
-      priority: ['low', 'medium', 'high'].includes(item.priority) ? item.priority : 'medium',
-      createdBy: req.user!._id,
-    }));
+    const validSchedules = events.map((item: any) => {
+      const isAllDay = !!item.isAllDay;
+      const recurrence = item.recurrence && item.recurrence.type && item.recurrence.type !== 'none'
+        ? {
+            type: item.recurrence.type,
+            interval: item.recurrence.interval || 1,
+            daysOfWeek: item.recurrence.daysOfWeek,
+            endDate: item.recurrence.endDate ? new Date(item.recurrence.endDate) : undefined,
+            count: item.recurrence.count,
+            exceptions: (item.recurrence.exceptions || []).map((d: string) => new Date(d)),
+          }
+        : undefined;
+      return {
+        title: item.title ? String(item.title).trim() || 'Sự kiện nhập' : 'Sự kiện nhập',
+        description: item.description ? String(item.description).trim() : '',
+        startTime: new Date(item.startTime),
+        endTime: new Date(item.endTime),
+        isAllDay,
+        recurrence,
+        color: item.color || '#1890ff',
+        category: item.category || 'Nhập từ file',
+        priority: ['low', 'medium', 'high'].includes(item.priority) ? item.priority : 'medium',
+        createdBy: req.user!._id,
+      };
+    });
 
     const filtered = validSchedules.filter(
-      (s) => !isNaN(s.startTime.getTime()) && !isNaN(s.endTime.getTime()) && s.startTime < s.endTime
+      (s) => !isNaN(s.startTime.getTime()) && !isNaN(s.endTime.getTime()) &&
+        (s.isAllDay ? s.startTime <= s.endTime : s.startTime < s.endTime)
     );
 
     if (filtered.length === 0) {
@@ -125,15 +139,24 @@ export const importIcsSchedules = async (req: AuthRequest, res: Response): Promi
       return;
     }
 
-    const inserted = await Schedule.insertMany(filtered);
+    // Re-importing the same file must not duplicate events; overlaps are optional (INT-07)
+    const { overlapping, duplicates } = await findImportConflicts(req.user._id.toString(), filtered);
+    const toInsert = filtered.filter((_, idx) => !duplicates.has(idx) && !(skipConflicts && overlapping.has(idx)));
 
-    if (req.user) {
-      emitScheduleCreated(req.user._id.toString(), { count: inserted.length });
+    const inserted = toInsert.length > 0 ? await Schedule.insertMany(toInsert) : [];
+
+    if (inserted.length > 0) {
+      // One "refetch" signal instead of a fake schedule object (RT-05)
+      emitSchedulesChanged(req.user._id.toString(), { reason: 'import', count: inserted.length });
     }
 
     res.status(201).json({
       message: `Đã nhập thành công ${inserted.length} sự kiện vào lịch trình`,
       count: inserted.length,
+      skippedDuplicates: duplicates.size,
+      skippedConflicts: skipConflicts ? overlapping.size : 0,
+      conflicts: skipConflicts ? 0 : overlapping.size,
+      invalid: events.length - filtered.length,
       schedules: inserted,
     });
   } catch (error: any) {
@@ -208,7 +231,9 @@ export const getSchedules = async (req: AuthRequest, res: Response): Promise<voi
  * @access  Private/Admin
  */
 export const createSchedule = async (req: AuthRequest, res: Response): Promise<void> => {
-  const { title, description, startTime, endTime, color, category, priority, tags, isAllDay, group } = req.body;
+  const { title, description, startTime, endTime, color, category, priority, tags, isAllDay, group, status, isPublic } = req.body;
+  // CAL-22: the user explicitly chose to keep an overlapping event
+  const force = req.body.force === true || req.body.forceCreate === true;
 
   try {
     if (!req.user) {
@@ -231,6 +256,16 @@ export const createSchedule = async (req: AuthRequest, res: Response): Promise<v
       return;
     }
 
+    // PWA-04: an offline create replayed twice returns the event made the first time
+    const clientId: string | undefined = req.body.clientId;
+    if (clientId) {
+      const already = await Schedule.findOne({ createdBy: req.user._id, clientId }).populate('createdBy', 'username email role');
+      if (already) {
+        res.status(200).json(already);
+        return;
+      }
+    }
+
     // Group event: only the group's owner/editors may add to it (GRP-01)
     if (group) {
       const { group: groupDoc, role } = await findGroupRole(group, req.user._id);
@@ -248,8 +283,8 @@ export const createSchedule = async (req: AuthRequest, res: Response): Promise<v
     const currentUser = await User.findById(req.user._id).select('bufferMinutes');
     const userBuffer = (currentUser as any)?.bufferMinutes || 0;
 
-    // Always check for time conflicts — overlapping events are not allowed
-    const overlapping = await checkScheduleConflicts(
+    // Overlaps are rejected unless the user confirmed them with `force` (CAL-22)
+    const overlapping = force ? [] : await checkScheduleConflicts(
       req.user._id.toString(),
       start,
       end,
@@ -292,6 +327,9 @@ export const createSchedule = async (req: AuthRequest, res: Response): Promise<v
       reminderSent: false,
       createdBy: req.user._id,
       group: group || undefined,
+      clientId,
+      status: status || 'pending',
+      isPublic: isPublic === true,
     });
 
     const populatedSchedule = await Schedule.findById(newSchedule._id).populate('createdBy', 'username email role');
@@ -302,20 +340,8 @@ export const createSchedule = async (req: AuthRequest, res: Response): Promise<v
       await broadcastToGroup(group, (uid) => emitScheduleCreated(uid, populatedSchedule), [req.user._id.toString()]);
     }
 
-    // Auto-create notifications for other active users when an Admin creates a schedule
-    if (req.user && req.user.role === 'admin') {
-      const otherUsers = await User.find({ _id: { $ne: req.user._id }, isActive: true }).select('_id');
-      if (otherUsers.length > 0) {
-        const notifications = otherUsers.map((u) => ({
-          recipient: u._id,
-          type: 'update',
-          title: 'Lịch trình mới được khởi tạo',
-          message: `Quản trị viên đã tạo lịch trình mới: "${newSchedule.title}".`,
-          relatedSchedule: newSchedule._id,
-        }));
-        await Notification.insertMany(notifications);
-      }
-    }
+    // CAL-25: no more "admin created an event" notification to every user — they
+    // could not even see the event. Group members already get the realtime update.
 
     res.status(201).json(populatedSchedule);
   } catch (error: any) {
@@ -436,8 +462,11 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
     // Skip conflict check for status-only updates (toggle complete/pending)
     const isStatusOnlyUpdate = req.body.status !== undefined &&
       !req.body.title && !req.body.startTime && !req.body.endTime && !req.body.recurrence;
+    // Cancelling/completing never conflicts; `force` keeps an overlap the user accepted (CAL-22)
+    const becomesInactive = req.body.status === 'cancelled' || req.body.status === 'completed';
+    const force = req.body.force === true || req.body.forceCreate === true;
 
-    if (!isStatusOnlyUpdate && req.user) {
+    if (!isStatusOnlyUpdate && !becomesInactive && !force && req.user) {
       // A single edited occurrence is a one-off event, not a series
       const effectiveRecurrence = editMode === 'current' && editsOneOccurrence
         ? undefined
@@ -488,6 +517,7 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
       reminderMinutes: req.body.reminderMinutes !== undefined ? req.body.reminderMinutes : schedule.reminderMinutes,
       createdBy: schedule.createdBy,
       group: effectiveGroup,
+      isPublic: req.body.isPublic !== undefined ? req.body.isPublic : (schedule as any).isPublic,
     });
 
     if (editMode === 'current' && editsOneOccurrence && schedule.recurrence) {
@@ -504,8 +534,9 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
       });
 
       const populated = await Schedule.findById(newExceptionSchedule._id).populate('createdBy', 'username email role');
-      emitScheduleUpdated(createdById, populated);
-      await broadcastToGroup(effectiveGroup, (uid) => emitScheduleUpdated(uid, populated), [createdById]);
+      // The series lost an occurrence and gained a one-off: let clients refetch (RT-05)
+      emitSchedulesChanged(createdById, { reason: 'occurrence-edited' });
+      await broadcastToGroup(effectiveGroup, (uid) => emitSchedulesChanged(uid, { reason: 'occurrence-edited' }), [createdById]);
       res.json(populated);
       return;
     }
@@ -541,9 +572,9 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
       );
 
       const populated = await Schedule.findById(newSchedule._id).populate('createdBy', 'username email role');
-      emitScheduleUpdated(createdById, schedule);
-      emitScheduleCreated(createdById, populated);
-      await broadcastToGroup(effectiveGroup, (uid) => emitScheduleCreated(uid, populated), [createdById]);
+      // Series split in two: one generic refetch instead of half-updated objects (RT-05)
+      emitSchedulesChanged(createdById, { reason: 'series-split' });
+      await broadcastToGroup(effectiveGroup, (uid) => emitSchedulesChanged(uid, { reason: 'series-split' }), [createdById]);
       res.json(populated);
       return;
     }
@@ -558,6 +589,7 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
     if (tags !== undefined) updateData.tags = tags;
     if (priority !== undefined) updateData.priority = priority;
     if (req.body.status !== undefined) updateData.status = req.body.status;
+    if (req.body.isPublic !== undefined) updateData.isPublic = req.body.isPublic;
     if (recurrence !== undefined) {
       // Replace the rule but keep skipped/edited occurrences (REC-08)
       updateData.recurrence = {
@@ -607,19 +639,8 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
           message: `Lịch trình "${schedule.title}" của bạn đã được ${req.user.role === 'admin' ? 'quản trị viên' : 'thành viên nhóm'} cập nhật.`,
           relatedSchedule: targetId,
         });
-      } else if (req.user.role === 'admin') {
-        const otherUsers = await User.find({ _id: { $ne: req.user._id }, isActive: true }).select('_id');
-        if (otherUsers.length > 0) {
-          const notifications = otherUsers.map((u) => ({
-            recipient: u._id,
-            type: 'update',
-            title: 'Lịch trình đã được cập nhật',
-            message: `Quản trị viên đã cập nhật lịch trình: "${schedule.title}".`,
-            relatedSchedule: targetId,
-          }));
-          await Notification.insertMany(notifications);
-        }
       }
+      // CAL-25: only the owner hears about someone else's change, not every user
     }
 
     res.json(updatedSchedule);
@@ -696,6 +717,8 @@ export const deleteSchedule = async (req: AuthRequest, res: Response): Promise<v
       schedule.recurrence.exceptions.push(occurrenceDate);
       await schedule.save();
 
+      emitSchedulesChanged(createdById, { reason: 'occurrence-deleted' });
+      await broadcastToGroup(schedule.group, (uid) => emitSchedulesChanged(uid, { reason: 'occurrence-deleted' }), [createdById]);
       res.json({ message: 'Lịch trình ảo đã được loại bỏ thành công', id });
       return;
     }
@@ -712,11 +735,14 @@ export const deleteSchedule = async (req: AuthRequest, res: Response): Promise<v
       schedule.recurrence.endDate = dayBefore;
       await schedule.save();
 
+      await queueGoogleDeletes(createdById, { parentEvent: targetId, startTime: { $gte: occurrenceDate } });
       await Schedule.deleteMany({
         parentEvent: targetId,
         startTime: { $gte: occurrenceDate },
       });
 
+      emitSchedulesChanged(createdById, { reason: 'series-truncated' });
+      await broadcastToGroup(schedule.group, (uid) => emitSchedulesChanged(uid, { reason: 'series-truncated' }), [createdById]);
       res.json({ message: 'Sự kiện này và các sự kiện sau đó đã được xóa thành công', id: targetId });
       return;
     }
@@ -734,20 +760,12 @@ export const deleteSchedule = async (req: AuthRequest, res: Response): Promise<v
           title: 'Lịch trình đã bị xóa',
           message: `Lịch trình "${schedule.title}" của bạn đã bị ${req.user.role === 'admin' ? 'quản trị viên' : 'thành viên nhóm'} xóa.`,
         });
-      } else if (req.user.role === 'admin') {
-        const otherUsers = await User.find({ _id: { $ne: req.user._id }, isActive: true }).select('_id');
-        if (otherUsers.length > 0) {
-          const notifications = otherUsers.map((u) => ({
-            recipient: u._id,
-            type: 'update',
-            title: 'Lịch trình đã bị hủy/xóa',
-            message: `Quản trị viên đã xóa lịch trình: "${schedule.title}".`,
-          }));
-          await Notification.insertMany(notifications);
-        }
       }
+      // CAL-25: no broadcast to every user when an admin deletes their own event
     }
 
+    // Deleted locally → deleted on Google at the next sync (INT-04)
+    await queueGoogleDeletes(targetUserId, { $or: [{ _id: targetId }, { parentEvent: targetId }] });
     await Schedule.findByIdAndDelete(targetId);
     await Schedule.deleteMany({ parentEvent: targetId });
 
@@ -759,6 +777,30 @@ export const deleteSchedule = async (req: AuthRequest, res: Response): Promise<v
     res.json({ message: 'Toàn bộ chuỗi lịch trình lặp đã được xóa thành công', id: targetId });
   } catch (error: any) {
     handleControllerError(res, error, 'Delete schedule error');
+  }
+};
+
+/**
+ * @desc    One schedule (e.g. opened from a notification) (CAL-10)
+ * @route   GET /api/schedules/:id
+ * @access  Private — creator, admin or a member of the event's group
+ */
+export const getScheduleById = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    if (!req.user) {
+      res.status(401).json({ message: 'User unauthorized' });
+      return;
+    }
+    const targetId = req.params.id.split('_')[0];
+    const schedule = await Schedule.findById(targetId).populate('createdBy', 'username email role');
+    // Same 404 for "missing" and "not yours": don't reveal that an id exists
+    if (!schedule || (!(schedule as any).isPublic && !(await canViewSchedule(schedule as any, req.user)))) {
+      res.status(404).json({ message: 'Schedule event not found' });
+      return;
+    }
+    res.json(schedule);
+  } catch (error: any) {
+    handleControllerError(res, error, 'Get schedule error');
   }
 };
 
@@ -886,7 +928,25 @@ export const exportIcs = async (req: AuthRequest, res: Response): Promise<void> 
       return;
     }
 
-    const schedules = await Schedule.find({ createdBy: req.user._id }).lean();
+    // Optional range (INT-08): singles inside it, series that are still running in it
+    const query: any = { createdBy: req.user._id };
+    if (req.query.start && req.query.end) {
+      const rangeStart = new Date(String(req.query.start));
+      const rangeEnd = new Date(String(req.query.end));
+      query.$or = [
+        {
+          'recurrence.type': { $exists: true, $ne: 'none' },
+          startTime: { $lt: rangeEnd },
+          $or: [{ 'recurrence.endDate': { $exists: false } }, { 'recurrence.endDate': null }, { 'recurrence.endDate': { $gte: rangeStart } }],
+        },
+        {
+          $or: [{ 'recurrence.type': { $exists: false } }, { 'recurrence.type': 'none' }],
+          startTime: { $lt: rangeEnd },
+          endTime: { $gt: rangeStart },
+        },
+      ];
+    }
+    const schedules = await Schedule.find(query).lean();
     // Recurring series keep their RRULE/EXDATE (INT-03)
     const ics = buildIcsCalendar(schedules, { name: 'Lịch trình cá nhân - Timetable Management' });
 

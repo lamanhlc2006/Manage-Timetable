@@ -44,3 +44,34 @@ describe('errorHandler - handleControllerError', () => {
     });
   });
 });
+
+describe('errorHandler - status mapping (OPS-11)', () => {
+  let res: any;
+  const originalEnv = process.env.NODE_ENV;
+
+  beforeEach(() => {
+    res = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis() };
+  });
+  afterEach(() => {
+    process.env.NODE_ENV = originalEnv;
+  });
+
+  it('maps Mongoose ValidationError to 400 with field list', () => {
+    const err = { name: 'ValidationError', errors: { role: { path: 'role', message: 'bad enum' } } };
+    handleControllerError(res, err);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json.mock.calls[0][0].errors).toEqual([{ field: 'role', message: 'bad enum' }]);
+  });
+
+  it('maps duplicate key E11000 to 409', () => {
+    handleControllerError(res, { code: 11000, keyValue: { name: 'x' } });
+    expect(res.status).toHaveBeenCalledWith(409);
+  });
+
+  it('hides internal message of 500 errors in production', () => {
+    process.env.NODE_ENV = 'production';
+    handleControllerError(res, new Error('secret db detail'));
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({ message: 'Lỗi máy chủ nội bộ' });
+  });
+});

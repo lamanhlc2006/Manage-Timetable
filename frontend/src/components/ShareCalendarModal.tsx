@@ -161,7 +161,7 @@ const ShareCalendarModal: React.FC<ShareCalendarModalProps> = ({ open, onClose }
       width={600}
     >
       {/* Create form */}
-      <div style={{ background: '#fafafa', padding: 16, borderRadius: 8, marginBottom: 16 }}>
+      <div style={{ background: 'var(--app-fill-alter)', padding: 16, borderRadius: 8, marginBottom: 16 }}>
         <Typography.Text strong style={{ display: 'block', marginBottom: 12 }}>
           <LinkOutlined /> {t('share.createNew', 'Tạo link mới')}
         </Typography.Text>

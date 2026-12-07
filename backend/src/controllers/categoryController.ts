@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import { Schedule } from '../models/Schedule';
 import { Category } from '../models/Category';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import { handleControllerError, isValidObjectId } from '../utils/errorHandler';
@@ -105,12 +106,25 @@ export const updateCategory = async (req: AuthRequest, res: Response): Promise<v
       return;
     }
 
+    const oldName = category.name;
     if (name !== undefined) category.name = name.trim();
     if (color !== undefined) category.color = color;
     if (icon !== undefined) category.icon = icon;
 
     await category.save();
-    res.json(category);
+
+    // Events store the category by name — carry them over so they don't end up
+    // pointing at a category that no longer exists (CAT-02). A system category is
+    // shared, so every user's events follow; a personal one only its owner's.
+    let updatedEvents = 0;
+    if (name !== undefined && category.name !== oldName) {
+      const filter: any = { category: oldName };
+      if (!category.isSystem) filter.createdBy = category.createdBy;
+      const result = await Schedule.updateMany(filter, { $set: { category: category.name } });
+      updatedEvents = result.modifiedCount || 0;
+    }
+
+    res.json({ ...category.toObject(), updatedEvents });
   } catch (error: any) {
     handleControllerError(res, error, 'Update category error');
   }

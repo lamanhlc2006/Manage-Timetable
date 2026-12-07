@@ -39,3 +39,10 @@ describe('normalizeTag / normalizeTags (TAG-01)', () => {
     expect([...(doc.tags || [])]).toEqual(['Toán', 'Lý']);
   });
 });
+
+import { escapeHtml } from '../src/utils/stringUtils';
+describe('stringUtils - escapeHtml (NOT-05)', () => {
+  it('escapes HTML special characters', () => {
+    expect(escapeHtml('<img src=x onerror="a">&\'')).toBe('&lt;img src=x onerror=&quot;a&quot;&gt;&amp;&#39;');
+  });
+});

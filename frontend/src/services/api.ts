@@ -11,26 +11,30 @@ const api = axios.create({
   withCredentials: true,
 });
 
-// Add interceptor to automatically insert JWT token into headers if logged in
-api.interceptors.request.use(
-  (config) => {
-    const userString = localStorage.getItem('user');
-    if (userString) {
-      try {
-        const user = JSON.parse(userString);
-        if (user && user.token) {
-          config.headers.Authorization = `Bearer ${user.token}`;
-        }
-      } catch (error) {
-        console.error('Error parsing user token', error);
-      }
-    }
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
+// AUTH-05: the access token lives only in the httpOnly cookie (sent automatically with
+// withCredentials). Older sessions may still have a token cached in localStorage — drop it.
+try {
+  const cached = JSON.parse(localStorage.getItem('user') || 'null');
+  if (cached && 'token' in cached) {
+    delete cached.token;
+    localStorage.setItem('user', JSON.stringify(cached));
   }
-);
+} catch {
+  // ignore malformed cache
+}
+
+// Tells the service worker whose cache an API response belongs to (PWA-01). Not a
+// credential — the server authenticates with the cookie; this only keeps one account's
+// offline copy away from another account on the same device.
+api.interceptors.request.use((config) => {
+  try {
+    const id = JSON.parse(localStorage.getItem('user') || 'null')?._id;
+    if (id) config.headers['X-Client-User'] = String(id);
+  } catch {
+    // ignore malformed cache
+  }
+  return config;
+});
 
 let isRedirecting = false;
 
@@ -70,26 +74,21 @@ export const clearAuthAndRedirect = () => {
   }, 2000);
 };
 
-let refreshInFlight: Promise<string> | null = null;
+let refreshInFlight: Promise<void> | null = null;
 
 /**
- * Gets a new access token from the refresh cookie. Concurrent callers (parallel 401s,
- * the socket) share ONE request: two refreshes with the same token look like token reuse
- * to the server. The new token is stored and announced so the socket can reconnect.
+ * Gets a new access-token cookie from the refresh cookie. Concurrent callers (parallel
+ * 401s, the socket) share ONE request: two refreshes with the same token look like token
+ * reuse to the server. Announced so the socket can reconnect with the new cookie.
  */
-export const refreshAccessToken = (): Promise<string> => {
+export const refreshAccessToken = (): Promise<void> => {
   if (refreshInFlight) return refreshInFlight;
   refreshInFlight = (async () => {
     const user = JSON.parse(localStorage.getItem('user') || 'null');
     if (!user) throw new Error('No user session available');
     // refreshToken is sent automatically via httpOnly cookie (withCredentials: true)
-    const res = await axios.post('/api/auth/refresh', {}, { withCredentials: true });
-    const newToken: string = res.data.token;
-    user.token = newToken;
-    localStorage.setItem('user', JSON.stringify(user));
-    api.defaults.headers.common.Authorization = `Bearer ${newToken}`;
+    await axios.post('/api/auth/refresh', {}, { withCredentials: true });
     window.dispatchEvent(new Event('auth:token-refreshed'));
-    return newToken;
   })().finally(() => {
     refreshInFlight = null;
   });
@@ -125,8 +124,7 @@ api.interceptors.response.use(
       originalRequest._retry = true;
 
       try {
-        const newToken = await refreshAccessToken();
-        originalRequest.headers.Authorization = `Bearer ${newToken}`;
+        await refreshAccessToken();
         return api(originalRequest);
       } catch (refreshErr) {
         clearAuthAndRedirect();

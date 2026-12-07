@@ -1,5 +1,5 @@
 import api from './api';
-import { addOfflineAction } from './offlineSync';
+import { queueCreate, queueUpdate, queueDelete, mergePendingChanges } from './offlineSync';
 import { DEFAULT_CATEGORY } from '../constants';
 
 export interface UserRef {
@@ -38,6 +38,8 @@ export interface ScheduleEvent {
   group?: string | { _id: string; name?: string } | null;
   createdAt: string;
   updatedAt: string;
+  /** Created offline, not on the server yet (PWA-03) */
+  pendingSync?: boolean;
 }
 
 export interface CreateScheduleInput {
@@ -126,12 +128,26 @@ export const fetchSchedules = async (params?: { startTime?: string; endTime?: st
     return list;
   }
   const response = await api.get<ScheduleEvent[]>('/schedules', { params });
+  return mergePendingChanges(response.data, params);
+};
+
+/** One event by id (an occurrence id resolves to its series) (CAL-10). */
+export const fetchScheduleById = async (id: string): Promise<ScheduleEvent> => {
+  if (isOffline()) {
+    const found = getOfflineSchedules().find((s) => s._id === id || s._id === id.split('_')[0]);
+    if (!found) throw new Error('Not found');
+    return found;
+  }
+  const response = await api.get<ScheduleEvent>(`/schedules/${id}`);
   return response.data;
 };
 
-export const createSchedule = async (data: CreateScheduleInput & { force?: boolean }): Promise<ScheduleEvent> => {
-  if (isOffline() || !navigator.onLine) {
-    addOfflineAction({ type: 'create', payload: data });
+export const createSchedule = async (data: CreateScheduleInput & { force?: boolean; clientId?: string }): Promise<ScheduleEvent> => {
+  // No connection: queue the full payload; the event shows up until it is synced (PWA-03)
+  if (!isOffline() && !navigator.onLine) {
+    return queueCreate(data);
+  }
+  if (isOffline()) {
     const userString = localStorage.getItem('user');
     const user = userString ? JSON.parse(userString) : { _id: 'mock-user', username: 'Guest', email: 'guest@example.com', role: 'user' };
     
@@ -165,8 +181,11 @@ export const updateSchedule = async (
   id: string,
   data: Partial<CreateScheduleInput> & { force?: boolean; recurrenceEditMode?: 'all' | 'current' | 'future'; instanceDate?: string }
 ): Promise<ScheduleEvent> => {
-  if (isOffline() || !navigator.onLine) {
-    addOfflineAction({ type: 'update', scheduleId: id, payload: data });
+  if (!isOffline() && !navigator.onLine) {
+    const pending = queueUpdate(id, data);
+    return pending || ({ _id: id, ...data } as ScheduleEvent);
+  }
+  if (isOffline()) {
     const schedules = getOfflineSchedules();
     const index = schedules.findIndex(item => item._id === id);
     if (index === -1) {
@@ -191,8 +210,11 @@ export const patchScheduleTime = async (
   id: string,
   data: { startTime: string; endTime: string; isAllDay?: boolean; force?: boolean; recurrenceEditMode?: 'all' | 'current' | 'future' }
 ): Promise<ScheduleEvent> => {
-  if (isOffline() || !navigator.onLine) {
-    addOfflineAction({ type: 'update', scheduleId: id, payload: data });
+  if (!isOffline() && !navigator.onLine) {
+    const pending = queueUpdate(id, data);
+    return pending || ({ _id: id, ...data } as unknown as ScheduleEvent);
+  }
+  if (isOffline()) {
     const schedules = getOfflineSchedules();
     const index = schedules.findIndex((item) => item._id === id);
     if (index === -1) {
@@ -215,9 +237,12 @@ export const patchScheduleTime = async (
 };
 
 export const deleteSchedule = async (id: string, deleteMode?: 'all' | 'current' | 'future'): Promise<{ message: string; id: string }> => {
-  if (isOffline() || !navigator.onLine) {
-    // Keep the scope: replaying without it would delete the whole series (PWA-02)
-    addOfflineAction({ type: 'delete', scheduleId: id, payload: { deleteMode } });
+  if (!isOffline() && !navigator.onLine) {
+    // Keeps the scope (PWA-02); deleting an unsynced event just drops it from the queue
+    queueDelete(id, deleteMode);
+    return { message: 'Xóa thành công', id };
+  }
+  if (isOffline()) {
     const schedules = getOfflineSchedules();
     const filtered = schedules.filter(item => item._id !== id);
     saveOfflineSchedules(filtered);
@@ -292,8 +317,17 @@ export const searchSchedules = async (params: {
   if (params.endTime) queryParams.append('endTime', params.endTime);
   if (params.creator) queryParams.append('creator', params.creator);
 
-  const response = await api.get<ScheduleEvent[]>(`/schedules/search?${queryParams.toString()}`);
-  return response.data;
+  try {
+    const response = await api.get<ScheduleEvent[]>(`/schedules/search?${queryParams.toString()}`);
+    // Changes queued while offline are shown on top of the (possibly cached) answer (PWA-03)
+    return mergePendingChanges(response.data, params);
+  } catch (err: any) {
+    // Offline with nothing cached: still show what was created offline
+    if (!navigator.onLine && (!err?.response || err.response.status === 503)) {
+      return mergePendingChanges([], params);
+    }
+    throw err;
+  }
 };
 
 export const getUpcomingSchedules = async (): Promise<ScheduleEvent[]> => {
@@ -319,8 +353,11 @@ export const importIcsSchedules = async (
     color?: string;
     category?: string;
     priority?: string;
-  }>
-): Promise<{ message: string; count: number; schedules: ScheduleEvent[] }> => {
+    isAllDay?: boolean;
+    recurrence?: RecurrenceSettings;
+  }>,
+  options: { skipConflicts?: boolean } = {}
+): Promise<ImportIcsResult> => {
   if (isOffline()) {
     const userString = localStorage.getItem('user');
     const user = userString ? JSON.parse(userString) : { _id: 'mock-user', username: 'Guest', email: 'guest@example.com', role: 'user' };
@@ -334,6 +371,8 @@ export const importIcsSchedules = async (
       color: item.color || '#1890ff',
       category: item.category || 'Nhập từ file',
       priority: (item.priority as any) || 'medium',
+      isAllDay: item.isAllDay,
+      recurrence: item.recurrence,
       createdBy: user,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -350,6 +389,19 @@ export const importIcsSchedules = async (
     };
   }
 
-  const response = await api.post('/schedules/import-ics', { events });
+  const response = await api.post<ImportIcsResult>('/schedules/import-ics', { events, skipConflicts: !!options.skipConflicts });
   return response.data;
 };
+
+export interface ImportIcsResult {
+  message: string;
+  count: number;
+  schedules: ScheduleEvent[];
+  /** Already in the calendar (same title + start) — never imported twice */
+  skippedDuplicates?: number;
+  /** Overlapping events left out because skipConflicts was set */
+  skippedConflicts?: number;
+  /** Overlapping events that were imported anyway */
+  conflicts?: number;
+  invalid?: number;
+}

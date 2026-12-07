@@ -13,9 +13,35 @@ export interface GroupItem {
   color: string;
   owner: { _id: string; username: string; email: string } | string;
   members: GroupMember[];
+  /** Pending invitations — invitees join only after accepting (GRP-04) */
+  invitations?: { user: { _id: string; username: string } | string; role: 'viewer' | 'editor'; createdAt: string }[];
   createdAt: string;
   updatedAt: string;
 }
+
+export interface GroupInvitation {
+  groupId: string;
+  name: string;
+  description?: string;
+  color: string;
+  owner: { _id: string; username: string } | null;
+  role: 'viewer' | 'editor';
+  invitedAt: string;
+}
+
+export const getMyInvitations = async (): Promise<GroupInvitation[]> => {
+  const response = await api.get<GroupInvitation[]>('/groups/invitations');
+  return response.data;
+};
+
+export const respondToInvitation = async (groupId: string, accept: boolean): Promise<void> => {
+  await api.post(`/groups/${groupId}/invitations/${accept ? 'accept' : 'decline'}`);
+};
+
+export const cancelInvitation = async (groupId: string, userId: string): Promise<GroupItem> => {
+  const response = await api.delete<GroupItem>(`/groups/${groupId}/invitations/${userId}`);
+  return response.data;
+};
 
 export interface CreateGroupInput {
   name: string;

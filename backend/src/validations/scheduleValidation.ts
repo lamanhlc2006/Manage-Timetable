@@ -14,12 +14,12 @@ const groupIdSchema = z
 
 const recurrenceSchema = z.object({
   type: z.enum(['none', 'daily', 'weekly', 'monthly', 'custom']).optional(),
-  interval: z.number().min(1).optional(),
-  daysOfWeek: z.array(z.number()).optional(),
+  interval: z.number().int().min(1).max(365).optional(),
+  daysOfWeek: z.array(z.number().int().min(0).max(6)).max(7).optional(),
   endDate: z.union([z.string(), z.date()]).nullable().optional().refine(isValidDate, {
     message: 'Ngày kết thúc lặp không hợp lệ',
   }),
-  count: z.number().int().min(1).optional(),
+  count: z.number().int().min(1).max(1000).optional(),
   exceptions: z.array(z.union([z.string(), z.date()])).optional(),
 });
 
@@ -39,9 +39,15 @@ export const createScheduleSchema = z
     priority: z.enum(['low', 'medium', 'high']).optional(),
     recurrence: recurrenceSchema.optional(),
     isAllDay: z.boolean().optional(),
-    reminderMinutes: z.number().nullable().optional(),
+    reminderMinutes: z.number().int().min(0).max(60 * 24 * 30).nullable().optional(),
     group: groupIdSchema,
+    // CAL-21: these used to be stripped by zod, so they could never be set on create
+    status: z.enum(['pending', 'completed', 'cancelled']).optional(),
+    isPublic: z.boolean().optional(),
+    // CAL-22: create even when it overlaps existing events
     force: z.boolean().optional(),
+    // PWA-04: idempotency key of an offline-queued create (a retry must not duplicate it)
+    clientId: z.string().trim().min(8).max(64).optional(),
     forceCreate: z.boolean().optional(),
   })
   .refine(
@@ -77,8 +83,9 @@ export const updateScheduleSchema = z
     recurrence: recurrenceSchema.optional(),
     isAllDay: z.boolean().optional(),
     recurrenceEditMode: z.enum(['all', 'current', 'future']).optional(),
-    reminderMinutes: z.number().nullable().optional(),
+    reminderMinutes: z.number().int().min(0).max(60 * 24 * 30).nullable().optional(),
     group: groupIdSchema,
+    isPublic: z.boolean().optional(),
     force: z.boolean().optional(),
     forceCreate: z.boolean().optional(),
   })

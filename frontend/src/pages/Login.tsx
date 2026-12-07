@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Card, Form, Input, Button, Radio, Tabs, message, Divider } from 'antd';
+import { Card, Form, Input, Button, Tabs, message, Divider } from 'antd';
 import { UserOutlined, LockOutlined, MailOutlined, ScheduleOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -42,6 +42,7 @@ export const Login: React.FC = () => {
 
       localStorage.setItem('user', JSON.stringify(response.data));
       localStorage.setItem('offlineMode', 'false');
+      window.dispatchEvent(new Event('auth:login'));
       message.success(`Đăng nhập thành công với tài khoản ${response.data.username}!`);
       navigate('/dashboard');
     } catch (error: any) {
@@ -69,6 +70,7 @@ export const Login: React.FC = () => {
 
       localStorage.setItem('user', JSON.stringify(response.data));
       localStorage.setItem('offlineMode', 'false');
+      window.dispatchEvent(new Event('auth:login'));
       message.success(`Chào mừng ${response.data.username} trở lại!`);
       navigate('/dashboard');
     } catch (error: any) {
@@ -92,11 +94,11 @@ export const Login: React.FC = () => {
         username: values.username,
         email: values.email,
         password: values.password,
-        role: values.role,
       });
 
       localStorage.setItem('user', JSON.stringify(response.data));
       localStorage.setItem('offlineMode', 'false');
+      window.dispatchEvent(new Event('auth:login'));
       message.success(`Đăng ký tài khoản ${response.data.username} thành công!`);
       navigate('/dashboard');
     } catch (error: any) {
@@ -232,22 +234,6 @@ export const Login: React.FC = () => {
                   prefix={<LockOutlined style={{ color: '#bfbfbf' }} />}
                   placeholder={t('auth.password')}
                 />
-              </Form.Item>
-
-              <Form.Item
-                name="role"
-                label="Vai trò"
-                initialValue="user"
-                rules={[{ required: true, message: 'Vui lòng chọn vai trò!' }]}
-              >
-                <Radio.Group style={{ width: '100%', textAlign: 'center' }}>
-                  <Radio.Button value="user" style={{ width: '50%', borderTopLeftRadius: '6px', borderBottomLeftRadius: '6px' }}>
-                    Người dùng (Xem lịch)
-                  </Radio.Button>
-                  <Radio.Button value="admin" style={{ width: '50%', borderTopRightRadius: '6px', borderBottomRightRadius: '6px' }}>
-                    Quản trị viên (Tạo lịch)
-                  </Radio.Button>
-                </Radio.Group>
               </Form.Item>
 
               <Form.Item style={{ marginTop: '24px' }}>

@@ -1,6 +1,7 @@
 import { Schema, model } from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { IUser } from '../types'; // Define interfaces in a separate file or directly
+import { isValidTimezone } from '../utils/timezone';
 
 const UserSchema = new Schema<IUser>(
   {
@@ -51,6 +52,15 @@ const UserSchema = new Schema<IUser>(
     lastGoogleSyncAt: {
       type: Date,
     },
+    // Incremental pull cursor for events.list (INT-04)
+    googleSyncToken: {
+      type: String,
+    },
+    // Google ids of events deleted locally, removed on Google at the next sync (INT-04)
+    googlePendingDeletes: {
+      type: [String],
+      default: [],
+    },
     bufferMinutes: {
       type: Number,
       default: 0,
@@ -73,6 +83,22 @@ const UserSchema = new Schema<IUser>(
       type: String,
       unique: true,
       sparse: true,
+    },
+    // Language of server-generated text (reminders, emails) (NOT-04)
+    language: {
+      type: String,
+      enum: ['vi', 'en'],
+      default: 'vi',
+    },
+    // IANA timezone used for reminders, analytics and templates (NOT-04, ANL-02, TPL-02).
+    // Unset means APP_TIMEZONE.
+    timezone: {
+      type: String,
+      trim: true,
+      validate: {
+        validator: (v: string | undefined) => v === undefined || v === null || v === '' || isValidTimezone(v),
+        message: 'Múi giờ không hợp lệ',
+      },
     },
   },
   {

@@ -9,6 +9,7 @@ import { connectDB } from './config/db';
 import { createApp } from './app';
 import { initSocket } from './config/socket';
 import { startReminderCron } from './services/reminderCron';
+import { startGoogleSyncCron } from './services/googleCalendarService';
 import { seedTemplates } from './seeds/templateSeeds';
 import { assertTokenEncryptionConfig } from './utils/crypto';
 
@@ -37,6 +38,7 @@ server.listen(PORT, () => {
 });
 
 let reminderTask: ReturnType<typeof startReminderCron> | null = null;
+let googleSyncTask: ReturnType<typeof startGoogleSyncCron> | null = null;
 
 // Background work only starts once the DB is really there (until then /api answers 503)
 const startBackgroundWork = async () => {
@@ -48,6 +50,8 @@ const startBackgroundWork = async () => {
   }
   // Reminder cron needs the DB (and the ReminderLog unique index)
   reminderTask = startReminderCron();
+  // Google auto-sync every 15 minutes (INT-04)
+  googleSyncTask = startGoogleSyncCron();
   await seedTemplates();
 };
 startBackgroundWork().catch((err) => console.error('Startup error:', err));
@@ -62,6 +66,7 @@ const shutdown = async (signal: string) => {
   forceExit.unref();
   try {
     reminderTask?.stop();
+    googleSyncTask?.stop();
     io.close();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await mongoose.disconnect();

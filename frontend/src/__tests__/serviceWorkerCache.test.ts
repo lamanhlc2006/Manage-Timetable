@@ -1,6 +1,7 @@
 /**
  * PWA-01: the service worker must keep each user's API data apart, never cache
  * anonymous/share/auth responses, and drop everything on CLEAR_API_CACHE.
+ * PWA-06/07: per-build static cache, old builds dropped, deep links work offline.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'fs';
@@ -8,7 +9,6 @@ import { resolve } from 'path';
 
 const swSource = readFileSync(resolve(__dirname, '../../public/sw.js'), 'utf-8');
 
-const jwtFor = (id: string) => `h.${btoa(JSON.stringify({ id })).replace(/=+$/, '')}.s`;
 
 class FakeCache {
   store = new Map<string, Response>();
@@ -43,7 +43,7 @@ const setup = () => {
   new Function('self', 'caches', 'fetch', 'clients', swSource)(self, caches, fetchStub, {});
 
   const request = async (path: string, userId?: string) => {
-    const headers: Record<string, string> = userId ? { Authorization: `Bearer ${jwtFor(userId)}` } : {};
+    const headers: Record<string, string> = userId ? { 'X-Client-User': userId } : {};
     const req = new Request(`http://localhost${path}`, { headers });
     let responded: Promise<Response> | undefined;
     handlers.fetch({ request: req, respondWith: (p: Promise<Response>) => { responded = p; } });
@@ -56,7 +56,21 @@ const setup = () => {
     handlers.message({ data, waitUntil: (p: Promise<unknown>) => { pending = p; } });
     await pending;
   };
-  return { request, message, cacheMap, goOffline: () => { online = false; } };
+  const navigate = async (path: string) => {
+    const req = new Request(`http://localhost${path}`);
+    Object.defineProperty(req, 'mode', { value: 'navigate' });
+    let responded: Promise<Response> | undefined;
+    handlers.fetch({ request: req, respondWith: (p: Promise<Response>) => { responded = p; } });
+    const res = await responded!;
+    await new Promise((r) => setTimeout(r, 0));
+    return res;
+  };
+  const activate = async () => {
+    let pending: Promise<unknown> | undefined;
+    handlers.activate({ waitUntil: (p: Promise<unknown>) => { pending = p; } });
+    await pending;
+  };
+  return { request, message, navigate, activate, cacheMap, goOffline: () => { online = false; } };
 };
 
 describe('service worker API cache (PWA-01)', () => {
@@ -89,5 +103,28 @@ describe('service worker API cache (PWA-01)', () => {
     await sw.request('/api/tags', 'userB');
     await sw.message({ type: 'CLEAR_API_CACHE' });
     expect([...sw.cacheMap.keys()].filter((k) => k.startsWith('timetable-api-'))).toEqual([]);
+  });
+});
+
+describe('service worker static caching (PWA-06, PWA-07)', () => {
+  it('serves the cached app shell for any route while offline', async () => {
+    const sw = setup();
+    await sw.navigate('/dashboard'); // online: stored as /index.html
+    sw.goOffline();
+    const res = await sw.navigate('/groups');
+    expect(res).toBeInstanceOf(Response);
+    expect(res.status).toBe(200);
+  });
+
+  it('drops static caches of previous builds on activate, keeps API caches', async () => {
+    const sw = setup();
+    await sw.request('/api/tags', 'userA');
+    sw.cacheMap.set('timetable-v2', {} as any);
+    sw.cacheMap.set('timetable-static-old', {} as any);
+    await sw.activate();
+    const keys = [...sw.cacheMap.keys()];
+    expect(keys).not.toContain('timetable-v2');
+    expect(keys).not.toContain('timetable-static-old');
+    expect(keys).toContain('timetable-api-userA');
   });
 });

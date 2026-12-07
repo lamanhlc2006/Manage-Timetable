@@ -5,6 +5,9 @@
 jest.mock('../src/models/Category', () => ({
   Category: { findById: jest.fn() },
 }));
+jest.mock('../src/models/Schedule', () => ({
+  Schedule: { updateMany: jest.fn() },
+}));
 jest.mock('../src/models/User', () => ({
   User: { findById: jest.fn(), findOne: jest.fn() },
 }));
@@ -13,6 +16,7 @@ import express from 'express';
 import request from 'supertest';
 import { Category } from '../src/models/Category';
 import { User } from '../src/models/User';
+import { Schedule } from '../src/models/Schedule';
 import { updateCategory } from '../src/controllers/categoryController';
 import { updateProfile } from '../src/controllers/authController';
 
@@ -34,6 +38,8 @@ const buildApp = (role: 'user' | 'admin' = 'user') => {
 
 const mockCategory = (overrides: Record<string, unknown>) => {
   const cat: any = { _id: CAT_ID, name: 'Học tập', color: '#1890ff', save: jest.fn().mockResolvedValue(undefined), ...overrides };
+  cat.toObject = () => ({ _id: cat._id, name: cat.name, color: cat.color });
+  (Schedule.updateMany as jest.Mock).mockResolvedValue({ modifiedCount: 3 });
   (Category.findById as jest.Mock).mockResolvedValue(cat);
   return cat;
 };
@@ -60,6 +66,28 @@ describe('updateCategory permissions (CAT-01)', () => {
 
     mockCategory({ isSystem: false, createdBy: OTHER });
     expect((await request(buildApp()).put(`/api/categories/${CAT_ID}`).send({ name: 'A' })).status).toBe(403);
+  });
+});
+
+describe('renaming a category moves its events along (CAT-02)', () => {
+  it('renames the owner events for a personal category', async () => {
+    mockCategory({ isSystem: false, createdBy: USER, name: 'Gym' });
+    const res = await request(buildApp()).put(`/api/categories/${CAT_ID}`).send({ name: 'Thể thao' });
+    expect(res.status).toBe(200);
+    expect(Schedule.updateMany).toHaveBeenCalledWith({ category: 'Gym', createdBy: USER }, { $set: { category: 'Thể thao' } });
+    expect(res.body.updatedEvents).toBe(3);
+  });
+
+  it('renames every user event for a system category', async () => {
+    mockCategory({ isSystem: true });
+    await request(buildApp('admin')).put(`/api/categories/${CAT_ID}`).send({ name: 'Học hành' });
+    expect(Schedule.updateMany).toHaveBeenCalledWith({ category: 'Học tập' }, { $set: { category: 'Học hành' } });
+  });
+
+  it('does not touch events when only the colour changes', async () => {
+    mockCategory({ isSystem: false, createdBy: USER });
+    await request(buildApp()).put(`/api/categories/${CAT_ID}`).send({ color: '#000000' });
+    expect(Schedule.updateMany).not.toHaveBeenCalled();
   });
 });
 
