@@ -362,4 +362,38 @@ describe('Schedule API — medium fixes', () => {
     const res = await request(app).get('/api/schedules/search?keyword[$ne]=x').set('Cookie', [accessTokenCookie]);
     expect(res.status).toBe(400);
   });
+
+  it('prevents another user from reading, editing, or deleting a private schedule (IDOR)', async () => {
+    const created = await request(app)
+      .post('/api/schedules')
+      .set('Cookie', [accessTokenCookie])
+      .send({
+        title: 'Lịch riêng tư',
+        startTime: '2027-05-01T02:00:00.000Z',
+        endTime: '2027-05-01T03:00:00.000Z',
+      });
+    expect(created.status).toBe(201);
+    const privateId = created.body._id;
+
+    const otherReg = await request(app).post('/api/auth/register').send({
+      username: 'otheruser',
+      email: 'otheruser@example.com',
+      password: 'Other@12345',
+    });
+    expect(otherReg.status).toBe(201);
+    const otherCookie = extractCookie(otherReg, 'accessToken')!;
+    expect(otherCookie).toBeDefined();
+
+    const getRes = await request(app).get(`/api/schedules/${privateId}`).set('Cookie', [otherCookie]);
+    expect(getRes.status).toBe(404);
+
+    const putRes = await request(app)
+      .put(`/api/schedules/${privateId}`)
+      .set('Cookie', [otherCookie])
+      .send({ title: 'Sửa trộm' });
+    expect(putRes.status).toBe(403);
+
+    const delRes = await request(app).delete(`/api/schedules/${privateId}`).set('Cookie', [otherCookie]);
+    expect(delRes.status).toBe(403);
+  });
 });

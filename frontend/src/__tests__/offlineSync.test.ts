@@ -7,10 +7,10 @@ vi.mock('../services/scheduleService', () => ({
 }));
 vi.mock('antd', () => ({ message: { success: vi.fn(), warning: vi.fn() } }));
 
-import { deleteSchedule, createSchedule } from '../services/scheduleService';
+import { deleteSchedule, createSchedule, updateSchedule } from '../services/scheduleService';
 import {
   addOfflineAction, syncOfflineQueue, getOfflineQueue, queueCreate, queueUpdate, queueDelete,
-  mergePendingChanges, getFailedOfflineActions,
+  mergePendingChanges, getFailedOfflineActions, clearFailedOfflineActions,
 } from '../services/offlineSync';
 
 describe('offline delete keeps its scope (PWA-02)', () => {
@@ -107,5 +107,33 @@ describe('sync robustness (PWA-04, PWA-05)', () => {
     queueCreate({ title: 'a', startTime: '2026-11-16T02:00:00.000Z', endTime: '2026-11-16T03:00:00.000Z' });
     await syncOfflineQueue();
     expect(getOfflineQueue()).toHaveLength(1);
+  });
+
+  it('merges and replays queued updates, treats 404 delete as synced, and retries 500 errors', async () => {
+    vi.mocked(updateSchedule).mockResolvedValue({} as any);
+    queueUpdate('srv-1', { title: 'Đã sửa offline', recurrenceEditMode: 'all' });
+
+    const merged = mergePendingChanges([
+      { _id: 'srv-1', title: 'Cũ', startTime: '2026-11-16T02:00:00.000Z', endTime: '2026-11-16T03:00:00.000Z' } as any,
+    ]);
+    expect(merged[0].title).toBe('Đã sửa offline');
+
+    vi.mocked(deleteSchedule).mockRejectedValueOnce({ response: { status: 404 } });
+    queueDelete('gone-1', 'all');
+
+    vi.mocked(createSchedule).mockRejectedValueOnce({ response: { status: 500 } });
+    queueCreate({ title: 'Retry me', startTime: '2026-11-16T04:00:00.000Z', endTime: '2026-11-16T05:00:00.000Z' });
+
+    const synced = await syncOfflineQueue();
+    expect(updateSchedule).toHaveBeenCalledWith('srv-1', { title: 'Đã sửa offline', recurrenceEditMode: 'all' });
+    expect(synced).toBe(2);
+    expect(getOfflineQueue()).toHaveLength(1);
+    expect(getOfflineQueue()[0].payload.title).toBe('Retry me');
+
+    vi.mocked(createSchedule).mockRejectedValueOnce({ response: { status: 400, data: { message: 'Bad' } } });
+    await syncOfflineQueue();
+    expect(getFailedOfflineActions()).toHaveLength(1);
+    clearFailedOfflineActions();
+    expect(getFailedOfflineActions()).toHaveLength(0);
   });
 });
