@@ -2,6 +2,7 @@ import api from './api';
 import { ScheduleEvent } from './scheduleService';
 import type jsPDFType from 'jspdf';
 import dayjs from 'dayjs';
+import i18n from '../i18n';
 
 // OPS-21: jspdf / xlsx / papaparse are only downloaded when the user exports
 
@@ -134,7 +135,10 @@ const registerFonts = (doc: jsPDFType, fonts: { regular: string; bold: string })
   doc.addFont('Roboto-Bold.ttf', 'Roboto', 'bold');
 };
 
-export const downloadPdfReport = async (schedules: ScheduleEvent[], docTitle: string = 'BÁO CÁO LỊCH TRÌNH CÁ NHÂN'): Promise<void> => {
+export const downloadPdfReport = async (
+  schedules: ScheduleEvent[],
+  docTitle: string = i18n.t('exportData.pdfTitle')
+): Promise<void> => {
   // Load Vietnamese-compatible fonts
   const [fonts, { default: jsPDF }] = await Promise.all([ensureFontsLoaded(), import('jspdf')]);
 
@@ -156,8 +160,8 @@ export const downloadPdfReport = async (schedules: ScheduleEvent[], docTitle: st
   doc.setFont('Roboto', 'normal');
   doc.setFontSize(10);
   doc.setTextColor(100, 100, 100);
-  doc.text(`Ngày xuất: ${dayjs().format('DD/MM/YYYY HH:mm')}`, 14, 27);
-  doc.text(`Tổng số sự kiện: ${schedules.length}`, 14, 32);
+  doc.text(i18n.t('exportData.pdfExportedAt', { date: dayjs().format('DD/MM/YYYY HH:mm') }), 14, 27);
+  doc.text(i18n.t('exportData.pdfTotalEvents', { count: schedules.length }), 14, 32);
 
   doc.setLineWidth(0.5);
   doc.setDrawColor(220, 220, 220);
@@ -166,9 +170,9 @@ export const downloadPdfReport = async (schedules: ScheduleEvent[], docTitle: st
   let y = 44;
 
   const priorityMap: Record<string, string> = {
-    high: 'Cao',
-    medium: 'Trung bình',
-    low: 'Thấp',
+    high: i18n.t('calendar.priorityHigh'),
+    medium: i18n.t('calendar.priorityMedium'),
+    low: i18n.t('calendar.priorityLow'),
   };
 
   schedules.forEach((item, index) => {
@@ -187,15 +191,15 @@ export const downloadPdfReport = async (schedules: ScheduleEvent[], docTitle: st
     doc.setFontSize(9);
     doc.setTextColor(120, 120, 120);
     const timeRange = `${dayjs(item.startTime).format('HH:mm DD/MM/YYYY')} - ${dayjs(item.endTime).format('HH:mm DD/MM/YYYY')}`;
-    doc.text(`Thời gian: ${timeRange}`, 14, y + 5);
+    doc.text(`${i18n.t('calendar.time')} ${timeRange}`, 14, y + 5);
 
-    const priorityText = priorityMap[item.priority || 'medium'] || 'Trung bình';
-    const meta = `Danh mục: ${item.category || 'N/A'} | Ưu tiên: ${priorityText} ${item.tags && item.tags.length ? '| Tags: ' + item.tags.join(', ') : ''}`;
+    const priorityText = priorityMap[item.priority || 'medium'] || priorityMap.medium;
+    const meta = `${i18n.t('calendar.category')} ${item.category || 'N/A'} | ${i18n.t('calendar.priority')} ${priorityText}${item.tags && item.tags.length ? ' | Tags: ' + item.tags.join(', ') : ''}`;
     doc.text(meta, 14, y + 10);
 
     if (item.description) {
       doc.setTextColor(80, 80, 80);
-      doc.text(`Ghi chú: ${item.description.substring(0, 80)}`, 14, y + 15);
+      doc.text(`${i18n.t('calendar.notes')} ${item.description.substring(0, 80)}`, 14, y + 15);
       y += 22;
     } else {
       y += 17;
@@ -211,15 +215,20 @@ export const downloadPdfReport = async (schedules: ScheduleEvent[], docTitle: st
 
 const mapSchedulesToExportRows = (schedules: ScheduleEvent[]) => {
   return schedules.map((item, index) => ({
-    'STT': index + 1,
-    'Tiêu đề': item.title,
-    'Ghi chú': item.description || '',
-    'Bắt đầu': dayjs(item.startTime).format('HH:mm DD/MM/YYYY'),
-    'Kết thúc': dayjs(item.endTime).format('HH:mm DD/MM/YYYY'),
-    'Danh mục': item.category || 'N/A',
-    'Độ ưu tiên': item.priority === 'high' ? 'Cao' : item.priority === 'low' ? 'Thấp' : 'Trung bình',
-    'Thẻ': (item.tags || []).join(', '),
-    'Người tạo': item.createdBy?.username || 'N/A',
+    [i18n.t('exportData.colNo')]: index + 1,
+    [i18n.t('exportData.colTitle')]: item.title,
+    [i18n.t('exportData.colNotes')]: item.description || '',
+    [i18n.t('icsImport.colStart')]: dayjs(item.startTime).format('HH:mm DD/MM/YYYY'),
+    [i18n.t('icsImport.colEnd')]: dayjs(item.endTime).format('HH:mm DD/MM/YYYY'),
+    [i18n.t('icsImport.colCategory')]: item.category || 'N/A',
+    [i18n.t('exportData.colPriority')]:
+      item.priority === 'high'
+        ? i18n.t('calendar.priorityHigh')
+        : item.priority === 'low'
+        ? i18n.t('calendar.priorityLow')
+        : i18n.t('calendar.priorityMedium'),
+    [i18n.t('exportData.colTags')]: (item.tags || []).join(', '),
+    [i18n.t('exportData.colCreator')]: item.createdBy?.username || 'N/A',
   }));
 };
 
@@ -230,19 +239,19 @@ export const downloadExcelReport = async (schedules: ScheduleEvent[], filename: 
 
   // Set column widths for clean readability
   worksheet['!cols'] = [
-    { wch: 6 },  // STT
-    { wch: 30 }, // Tiêu đề
-    { wch: 40 }, // Ghi chú
-    { wch: 20 }, // Bắt đầu
-    { wch: 20 }, // Kết thúc
-    { wch: 15 }, // Danh mục
-    { wch: 12 }, // Độ ưu tiên
-    { wch: 20 }, // Thẻ
-    { wch: 15 }, // Người tạo
+    { wch: 6 },  // No.
+    { wch: 30 }, // Title
+    { wch: 40 }, // Notes
+    { wch: 20 }, // Start
+    { wch: 20 }, // End
+    { wch: 15 }, // Category
+    { wch: 12 }, // Priority
+    { wch: 20 }, // Tags
+    { wch: 15 }, // Creator
   ];
 
   const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Lịch trình');
+  XLSX.utils.book_append_sheet(workbook, worksheet, i18n.t('exportData.sheetName'));
   XLSX.writeFile(workbook, filename.endsWith('.xlsx') ? filename : `${filename}.xlsx`);
 };
 

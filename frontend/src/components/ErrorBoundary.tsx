@@ -1,8 +1,9 @@
 import React from 'react';
 import { Result, Button } from 'antd';
+import { withTranslation, WithTranslation } from 'react-i18next';
 import { clearUserSessionData } from '../utils/sessionCleanup';
 
-interface Props {
+interface Props extends WithTranslation {
   children: React.ReactNode;
 }
 
@@ -11,7 +12,7 @@ interface State {
   error?: Error;
 }
 
-export class ErrorBoundary extends React.Component<Props, State> {
+class ErrorBoundaryComponent extends React.Component<Props, State> {
   constructor(props: Props) {
     super(props);
     this.state = { hasError: false };
@@ -31,19 +32,20 @@ export class ErrorBoundary extends React.Component<Props, State> {
   };
 
   render() {
+    const { t } = this.props;
     if (this.state.hasError) {
       return (
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
           <Result
             status="error"
-            title="Đã xảy ra lỗi"
-            subTitle="Phiên đăng nhập có thể đã hết hạn hoặc ứng dụng gặp sự cố."
+            title={t('errorBoundary.title')}
+            subTitle={t('errorBoundary.subtitle')}
             extra={[
               <Button type="primary" key="login" onClick={this.handleReload}>
-                Đăng nhập lại
+                {t('errorBoundary.relogin')}
               </Button>,
               <Button key="reload" onClick={() => window.location.reload()}>
-                Tải lại trang
+                {t('errorBoundary.reload')}
               </Button>,
             ]}
           />
@@ -53,3 +55,5 @@ export class ErrorBoundary extends React.Component<Props, State> {
     return this.props.children;
   }
 }
+
+export const ErrorBoundary = withTranslation()(ErrorBoundaryComponent);

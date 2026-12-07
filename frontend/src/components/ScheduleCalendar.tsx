@@ -30,6 +30,7 @@ const ShareCalendarModal = React.lazy(() => import('./ShareCalendarModal'));
 const TemplateModal = React.lazy(() => import('./TemplateModal'));
 import { ExportModal } from './ExportModal';
 import { useTranslation } from 'react-i18next';
+import { useAppLocale } from '../utils/useAppLocale';
 
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
@@ -95,6 +96,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
   onFocusEventHandled,
 }) => {
   const { t } = useTranslation();
+  const { fullCalendarLocale, fullCalendarLocales } = useAppLocale();
   const { token } = theme.useToken();
   const isMobile = useIsMobile();
   const calendarRef = useRef<FullCalendar>(null);
@@ -358,7 +360,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
           okText: t('common.understood', 'Đã hiểu'),
         });
       } else {
-        message.error(err.response?.data?.message || 'Đã xảy ra lỗi.');
+        message.error(err.response?.data?.message || t('common.error'));
       }
     }
   };
@@ -684,9 +686,9 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
       });
     } catch (err: any) {
       revert();
-      if (err.response?.status === 409) { message.error('Phát hiện trùng lịch trình! Sự kiện đã được khôi phục về vị trí cũ.'); }
-      else if (err.response?.data?.message) { message.error(`Không thể cập nhật: ${err.response.data.message}`); }
-      else { message.error('Lỗi cập nhật thời gian sự kiện. Đã khôi phục vị trí cũ.'); }
+      if (err.response?.status === 409) { message.error(t('calendar.moveConflictReverted')); }
+      else if (err.response?.data?.message) { message.error(t('calendar.moveUpdateFailed', { message: err.response.data.message })); }
+      else { message.error(t('calendar.moveFailedReverted')); }
     }
   };
 
@@ -758,13 +760,13 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
             onSelectedTagsChange={setActiveTagFilters}
           />
 
-          <Tooltip title="Nhấn ? để mở danh sách phím tắt">
+          <Tooltip title={t('calendar.shortcutsTooltip')}>
             <Tag
               color="blue"
               style={{ cursor: 'pointer', padding: '2px 8px', borderRadius: '6px', margin: 0, fontSize: '12px' }}
               onClick={() => setIsHelpModalVisible(true)}
             >
-              <kbd>?</kbd> Phím tắt
+              <kbd>?</kbd> {t('calendar.shortcutsBtn')}
             </Tag>
           </Tooltip>
         </div>
@@ -823,6 +825,8 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
           <FullCalendar
             ref={calendarRef}
             plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin, listPlugin]}
+            locales={fullCalendarLocales}
+            locale={fullCalendarLocale}
             initialView="dayGridMonth"
             headerToolbar={
               isMobile
@@ -833,7 +837,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
             footerToolbar={isMobile ? { center: 'dayGridMonth,timeGridDay,listWeek' } : false}
             buttonText={{ today: t('calendar.today'), month: t('calendar.monthView'), week: t('calendar.weekView'), day: t('calendar.dayView'), list: t('common.all') }}
             allDaySlot={true}
-            allDayText="Cả ngày"
+            allDayText={t('calendar.allDayLabel')}
             firstDay={1}
             editable={!readOnly}
             eventStartEditable={!readOnly}

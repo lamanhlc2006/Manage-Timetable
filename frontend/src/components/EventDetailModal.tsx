@@ -63,11 +63,11 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
         <table style={{ width: '100%', marginBottom: '24px', borderCollapse: 'collapse' }}>
           <tbody>
             <tr>
-              <td style={{ width: '120px', padding: '8px 0', color: 'var(--app-text-tertiary)' }}>Thời gian:</td>
+              <td style={{ width: '120px', padding: '8px 0', color: 'var(--app-text-tertiary)' }}>{t('calendar.time')}</td>
               <td style={{ padding: '8px 0', fontWeight: 500 }}>
                 {event.isAllDay ? (
                   <>
-                    <Tag color="blue" style={{ borderRadius: '4px', marginRight: 8 }}>Cả ngày</Tag>
+                    <Tag color="blue" style={{ borderRadius: '4px', marginRight: 8 }}>{t('calendar.allDayLabel')}</Tag>
                     {dayjs(event.startTime).isSame(dayjs(event.endTime), 'day')
                       ? dayjs(event.startTime).format('DD/MM/YYYY')
                       : `${dayjs(event.startTime).format('DD/MM/YYYY')} → ${dayjs(event.endTime).format('DD/MM/YYYY')}`
@@ -83,19 +83,19 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
             </tr>
             {event.description && (
               <tr>
-                <td style={{ padding: '8px 0', color: 'var(--app-text-tertiary)' }}>Ghi chú:</td>
+                <td style={{ padding: '8px 0', color: 'var(--app-text-tertiary)' }}>{t('calendar.notes')}</td>
                 <td style={{ padding: '8px 0' }}>{event.description}</td>
               </tr>
             )}
             <tr>
-              <td style={{ padding: '8px 0', color: 'var(--app-text-tertiary)' }}>Danh mục:</td>
+              <td style={{ padding: '8px 0', color: 'var(--app-text-tertiary)' }}>{t('calendar.category')}</td>
               <td style={{ padding: '8px 0', fontWeight: 500 }}>
                 {event.category || DEFAULT_CATEGORY}
               </td>
             </tr>
             {event.tags && event.tags.length > 0 && (
               <tr>
-                <td style={{ padding: '8px 0', color: 'var(--app-text-tertiary)' }}>Thẻ (Tags):</td>
+                <td style={{ padding: '8px 0', color: 'var(--app-text-tertiary)' }}>{t('calendar.tags')}</td>
                 <td style={{ padding: '8px 0' }}>
                   {event.tags.map((tag) => (
                     <Tag key={tag} color="blue" style={{ borderRadius: '4px' }}>
@@ -106,14 +106,14 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
               </tr>
             )}
             <tr>
-              <td style={{ padding: '8px 0', color: 'var(--app-text-tertiary)' }}>Độ ưu tiên:</td>
+              <td style={{ padding: '8px 0', color: 'var(--app-text-tertiary)' }}>{t('calendar.priority')}</td>
               <td style={{ padding: '8px 0' }}>
                 {event.priority === 'high' ? (
-                  <Badge status="error" text="Cao" />
+                  <Badge status="error" text={t('calendar.priorityHigh')} />
                 ) : event.priority === 'low' ? (
-                  <Badge status="default" text="Thấp" />
+                  <Badge status="default" text={t('calendar.priorityLow')} />
                 ) : (
-                  <Badge status="warning" text="Trung bình" />
+                  <Badge status="warning" text={t('calendar.priorityMedium')} />
                 )}
               </td>
             </tr>
@@ -133,12 +133,13 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
             </tr>
             {event.recurrence && event.recurrence.type !== 'none' && (
               <tr>
-                <td style={{ padding: '8px 0', color: 'var(--app-text-tertiary)' }}>Chu kỳ lặp:</td>
+                <td style={{ padding: '8px 0', color: 'var(--app-text-tertiary)' }}>{t('calendar.recurrence')}</td>
                 <td style={{ padding: '8px 0', fontWeight: 500, color: '#1890ff' }}>
-                  {event.recurrence.type === 'daily' && `Lặp mỗi ${event.recurrence.interval} ngày`}
-                  {event.recurrence.type === 'weekly' && `Lặp mỗi ${event.recurrence.interval} tuần`}
-                  {event.recurrence.type === 'monthly' && `Lặp mỗi ${event.recurrence.interval} tháng`}
-                  {event.recurrence.endDate && ` (đến ngày ${dayjs(event.recurrence.endDate).format('DD/MM/YYYY')})`}
+                  {event.recurrence.type === 'daily' && t('calendar.repeatDailyDetail', { count: event.recurrence.interval })}
+                  {event.recurrence.type === 'weekly' && t('calendar.repeatWeeklyDetail', { count: event.recurrence.interval })}
+                  {event.recurrence.type === 'monthly' && t('calendar.repeatMonthlyDetail', { count: event.recurrence.interval })}
+                  {event.recurrence.type === 'custom' && t('calendar.repeatCustomDetail', { count: event.recurrence.interval })}
+                  {event.recurrence.endDate && ` (${t('calendar.untilDateDetail', { date: dayjs(event.recurrence.endDate).format('DD/MM/YYYY') })})`}
                 </td>
               </tr>
             )}
@@ -154,7 +155,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
                       {event.reminderMinutes === 30 && t('calendar.reminder30m', '30 phút')}
                       {event.reminderMinutes === 60 && t('calendar.reminder1h', '1 giờ')}
                       {event.reminderMinutes === 1440 && t('calendar.reminder1d', '1 ngày')}
-                      {![5, 15, 30, 60, 1440].includes(event.reminderMinutes) && `${event.reminderMinutes} phút`}
+                      {![5, 15, 30, 60, 1440].includes(event.reminderMinutes) && `${event.reminderMinutes} ${t('calendar.reminderMinutesUnit')}`}
                     </span>
                   </Space>
                 ) : (
@@ -164,14 +165,14 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
             </tr>
             {event.isException && (
               <tr>
-                <td style={{ padding: '8px 0', color: 'var(--app-text-tertiary)' }}>Loại sự kiện:</td>
+                <td style={{ padding: '8px 0', color: 'var(--app-text-tertiary)' }}>{t('calendar.eventTypeLabel')}</td>
                 <td style={{ padding: '8px 0', fontWeight: 500, color: '#fa8c16' }}>
-                  Ngoại lệ riêng lẻ
+                  {t('calendar.exceptionLabel')}
                 </td>
               </tr>
             )}
             <tr>
-              <td style={{ padding: '8px 0', color: 'var(--app-text-tertiary)' }}>Người tạo:</td>
+              <td style={{ padding: '8px 0', color: 'var(--app-text-tertiary)' }}>{t('calendar.createdByUser')}</td>
               <td style={{ padding: '8px 0' }}>
                 {event.createdBy?.username} ({event.createdBy?.email})
               </td>
@@ -227,7 +228,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
                   icon={<DeleteOutlined />}
                   style={{ borderRadius: '6px' }}
                 >
-                  Xóa
+                  {t('common.delete')}
                 </Button>
               </Popconfirm>
               <Button
@@ -236,7 +237,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
                 onClick={onEdit}
                 style={{ borderRadius: '6px' }}
               >
-                Chỉnh sửa
+                {t('common.edit')}
               </Button>
             </div>
           ) : null}

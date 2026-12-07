@@ -10,10 +10,8 @@ import {
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
-import relativeTime from 'dayjs/plugin/relativeTime';
 import { NotificationItem } from '../services/notificationService';
-
-dayjs.extend(relativeTime);
+import { useAppLocale } from '../utils/useAppLocale';
 
 const { Text } = Typography;
 
@@ -38,7 +36,8 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
   onOpen,
   theme,
 }) => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const { dayjsLocale } = useAppLocale();
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   const getNotifIcon = (type: string) => {
@@ -114,7 +113,7 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
                       {item.title}
                     </Text>
                     <span style={{ fontSize: '11px', color: 'var(--app-text-tertiary)', marginLeft: '8px' }}>
-                      {dayjs(item.createdAt).locale(i18n.language || 'vi').fromNow()}
+                      {dayjs(item.createdAt).locale(dayjsLocale).fromNow()}
                     </span>
                   </div>
                 }

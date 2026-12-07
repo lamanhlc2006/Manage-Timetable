@@ -1,5 +1,6 @@
 import ICAL from 'ical.js';
 import type { RecurrenceSettings } from '../services/scheduleService';
+import i18n from '../i18n';
 
 /**
  * .ics → events ready for POST /schedules/import-ics (INT-07).
@@ -30,8 +31,6 @@ const EXPAND_HORIZON_DAYS = 366;
 const EXPAND_MAX_INSTANCES = 200;
 const DAY_MS = 24 * 3600 * 1000;
 const WEEKDAYS: Record<string, number> = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
-
-const DEFAULT_CATEGORY = 'Nhập từ .ics';
 
 /** Our recurrence model for an RRULE, or null when it can't be represented exactly. */
 export const mapRecur = (recur: any, start: Date): Omit<RecurrenceSettings, 'exceptions'> | null => {
@@ -117,10 +116,10 @@ export const parseIcsWithIcal = (text: string, now: Date = new Date()): ParsedIc
     const descriptionParts = [event.description || '', location ? `📍 ${location}` : ''].filter(Boolean);
 
     const common = {
-      title: event.summary || 'Sự kiện nhập',
+      title: event.summary || i18n.t('icsImport.defaultEventTitle'),
       description: descriptionParts.join('\n'),
       isAllDay,
-      category: categories ? String(categories) : DEFAULT_CATEGORY,
+      category: categories ? String(categories) : i18n.t('icsImport.defaultCategory'),
       priority: 'medium' as const,
       color: '#1890ff',
     };
@@ -208,12 +207,12 @@ export const parseIcsFallback = (text: string): ParsedIcsEvent[] => {
 
     out.push({
       key: `regex-${index}-${stamp}`,
-      title: field('SUMMARY') ? unescape(field('SUMMARY')![1]) : 'Sự kiện nhập',
+      title: field('SUMMARY') ? unescape(field('SUMMARY')![1]) : i18n.t('icsImport.defaultEventTitle'),
       description: field('DESCRIPTION') ? unescape(field('DESCRIPTION')![1]) : '',
       startTime: start.date.toISOString(),
       endTime: end.toISOString(),
       isAllDay: start.allDay,
-      category: field('CATEGORIES') ? unescape(field('CATEGORIES')![1]).split(',')[0] : DEFAULT_CATEGORY,
+      category: field('CATEGORIES') ? unescape(field('CATEGORIES')![1]).split(',')[0] : i18n.t('icsImport.defaultCategory'),
       priority: 'medium',
       color: '#1890ff',
     });

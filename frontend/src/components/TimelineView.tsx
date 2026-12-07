@@ -4,6 +4,7 @@ import { ZoomInOutlined, ZoomOutOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import { useTranslation } from 'react-i18next';
 import { ScheduleEvent } from '../services/scheduleService';
+import { useAppLocale } from '../utils/useAppLocale';
 
 const { Text } = Typography;
 
@@ -15,24 +16,21 @@ interface TimelineViewProps {
 }
 
 // Columns config per zoom level
-const ZOOM_CONFIG: Record<ZoomLevel, { columns: number; labelFn: (i: number, base: Dayjs) => string; unitMs: number; format: string }> = {
+const ZOOM_CONFIG: Record<ZoomLevel, { columns: number; labelFn: (i: number, base: Dayjs, locale: string) => string; unitMs: number }> = {
   hour: {
     columns: 24,
     labelFn: (i) => `${String(i).padStart(2, '0')}:00`,
     unitMs: 3600 * 1000,
-    format: 'DD/MM/YYYY',
   },
   day: {
     columns: 7,
-    labelFn: (i, base) => base.add(i, 'day').format('dd DD/MM'),
+    labelFn: (i, base, locale) => base.add(i, 'day').locale(locale).format('dd DD/MM'),
     unitMs: 24 * 3600 * 1000,
-    format: '[Tuần] WW, YYYY',
   },
   week: {
     columns: 4,
-    labelFn: (i, base) => `${base.add(i, 'week').format('DD/MM')}`,
+    labelFn: (i, base, locale) => `${base.add(i, 'week').locale(locale).format('DD/MM')}`,
     unitMs: 7 * 24 * 3600 * 1000,
-    format: 'MM/YYYY',
   },
 };
 
@@ -40,6 +38,7 @@ const COLORS_FALLBACK = ['#1890ff', '#52c41a', '#faad14', '#f5222d', '#722ed1', 
 
 export const TimelineView: React.FC<TimelineViewProps> = ({ schedules, onEventClick }) => {
   const { t } = useTranslation();
+  const { dayjsLocale } = useAppLocale();
   const [zoom, setZoom] = useState<ZoomLevel>('hour');
   const [baseDate, setBaseDate] = useState<Dayjs>(dayjs().startOf('day'));
 
@@ -163,7 +162,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ schedules, onEventCl
                   fontWeight: 500,
                 }}
               >
-                {config.labelFn(i, windowStart)}
+                {config.labelFn(i, windowStart, dayjsLocale)}
               </div>
             ))}
           </div>

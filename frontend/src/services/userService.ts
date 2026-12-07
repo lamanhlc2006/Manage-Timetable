@@ -1,4 +1,5 @@
 import api from './api';
+import i18n from '../i18n';
 
 export interface UserDetail {
   _id: string;
@@ -101,12 +102,12 @@ export const updateUserRole = async (id: string, role: 'admin' | 'user'): Promis
   if (isOffline()) {
     const list = getOfflineUsers();
     const idx = list.findIndex((u) => u._id === id);
-    if (idx === -1) throw new Error('Không tìm thấy người dùng');
+    if (idx === -1) throw new Error(i18n.t('userMgmt.userNotFound'));
     
     // Safety check: Prevent current admin from changing their own role in offline mode
     const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
     if (currentUser._id === id) {
-      throw new Error('Không thể tự thay đổi quyền của chính mình!');
+      throw new Error(i18n.t('userMgmt.cannotChangeSelfRole'));
     }
 
     list[idx].role = role;
@@ -123,12 +124,12 @@ export const toggleUserStatus = async (id: string, isActive: boolean): Promise<U
   if (isOffline()) {
     const list = getOfflineUsers();
     const idx = list.findIndex((u) => u._id === id);
-    if (idx === -1) throw new Error('Không tìm thấy người dùng');
+    if (idx === -1) throw new Error(i18n.t('userMgmt.userNotFound'));
 
     // Safety check: Prevent current admin from locking themselves out in offline mode
     const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
     if (currentUser._id === id) {
-      throw new Error('Không thể tự khóa tài khoản của chính mình!');
+      throw new Error(i18n.t('userMgmt.cannotLockSelf'));
     }
 
     list[idx].isActive = isActive;
@@ -180,7 +181,7 @@ export interface ChangePasswordInput {
 export const updateProfile = async (data: UpdateProfileInput): Promise<UserDetail> => {
   if (isOffline()) {
     const userString = localStorage.getItem('user');
-    if (!userString) throw new Error('Chưa đăng nhập');
+    if (!userString) throw new Error(i18n.t('auth.notLoggedIn'));
     const user = JSON.parse(userString);
     if (data.username !== undefined) user.username = data.username;
     if (data.email !== undefined) user.email = data.email;
@@ -213,7 +214,7 @@ export const updateProfile = async (data: UpdateProfileInput): Promise<UserDetai
 
 export const changePassword = async (data: ChangePasswordInput): Promise<{ message: string }> => {
   if (isOffline()) {
-    return { message: 'Đổi mật khẩu thành công (Offline Mode)' };
+    return { message: i18n.t('settings.offlineChangePasswordSuccess') };
   }
 
   const response = await api.patch<{ message: string }>('/auth/change-password', data);
@@ -225,7 +226,7 @@ export const changePassword = async (data: ChangePasswordInput): Promise<{ messa
 
 export const resetPassword = async (id: string): Promise<{ message: string }> => {
   if (isOffline()) {
-    return { message: 'Đặt lại mật khẩu thành công (Offline Mode)' };
+    return { message: i18n.t('userMgmt.offlineResetPasswordSuccess') };
   }
 
   const response = await api.post<{ message: string }>(`/users/${id}/reset-password`);

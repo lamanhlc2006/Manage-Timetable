@@ -9,7 +9,7 @@ Ký hiệu: `[ ]` chưa làm · `[x]` đã commit trên máy · `[~]` làm một
 
 ## Đợt 1 — xong thì dừng, chờ Claude review
 
-- [ ] **T01** · 10 · `I18N-02`, `I18N-03`, `I18N-04` — chuỗi hardcode, locale FullCalendar/dayjs/antd.
+- [x] **T01** · 10 · `I18N-02`, `I18N-03`, `I18N-04` — chuỗi hardcode, locale FullCalendar/dayjs/antd.
   Code đã xong và đã kiểm tra (xem `docs/handoff/Handoff_I18N-02-03-04_20261208.md`), **chỉ còn commit**: chạy lại kiểm tra mục 4, rồi commit toàn bộ thay đổi hiện có.
 - [ ] **T02** · 12 · `OPS-03` — bổ sung phần test còn thiếu ghi trong tài liệu.
 - [ ] **T03** · 01 · `AUTH-09`, `AUTH-10`, `AUTH-11`, `AUTH-12` — profile, ưu tiên cookie/Bearer, rate limit, 403 tài khoản khoá.

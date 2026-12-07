@@ -29,7 +29,21 @@ const usedKeys = () => {
   return [...keys].sort();
 };
 
-describe('i18n keys (I18N-01)', () => {
+const flattenKeys = (obj: Record<string, any>, prefix = ''): string[] =>
+  Object.entries(obj).flatMap(([k, v]) => {
+    const key = prefix ? `${prefix}.${k}` : k;
+    return v && typeof v === 'object' && !Array.isArray(v) ? flattenKeys(v, key) : [key];
+  });
+
+const DYNAMIC_KEYS = [
+  'calendar.repeatUnitDay',
+  'calendar.repeatUnitWeek',
+  'calendar.repeatUnitMonth',
+  'calendar.repeatUnitInterval',
+  ...Array.from({ length: 7 }, (_, d) => `analytics.dow${d}`),
+];
+
+describe('i18n keys (I18N-01, I18N-02)', () => {
   const keys = usedKeys();
 
   it('finds the keys used in the code', () => {
@@ -42,5 +56,23 @@ describe('i18n keys (I18N-01)', () => {
 
   it('every used key exists in en.json', () => {
     expect(keys.filter((k) => !hasKey(en, k))).toEqual([]);
+  });
+
+  it('dynamic keys exist in both locales', () => {
+    expect(DYNAMIC_KEYS.filter((k) => !hasKey(vi, k) || !hasKey(en, k))).toEqual([]);
+  });
+
+  it('vi.json and en.json have identical key sets', () => {
+    expect(flattenKeys(vi).sort()).toEqual(flattenKeys(en).sort());
+  });
+
+  it('does not use the t(key) || fallback anti-pattern (I18N-02)', () => {
+    const violations: string[] = [];
+    const antiPattern = /\bt\([^)]*\)\s*\|\|/;
+    for (const file of sourceFiles(SRC)) {
+      const content = readFileSync(file, 'utf-8');
+      if (antiPattern.test(content)) violations.push(file);
+    }
+    expect(violations).toEqual([]);
   });
 });

@@ -83,7 +83,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
         </Form.Item>
 
         <div style={{ fontSize: '12px', color: '#8c8c8c', marginBottom: '20px', background: '#fafafa', padding: '8px 12px', borderRadius: '6px' }}>
-          {t('calendar.quickAddHelp', { category: 'Học tập', priority: t('calendar.priorityMedium') })}
+          {t('calendar.quickAddHelp', { category: t('calendar.defaultStudyCategory'), priority: t('calendar.priorityMedium') })}
         </div>
 
         <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>

@@ -2,6 +2,7 @@ import axios from 'axios';
 import { message } from 'antd';
 import { disconnectSocket } from './socketService';
 import { clearUserSessionData } from '../utils/sessionCleanup';
+import i18n from '../i18n';
 
 axios.defaults.withCredentials = true;
 
@@ -131,7 +132,7 @@ api.interceptors.response.use(
         return Promise.reject(refreshErr);
       }
     } else if (error.response && error.response.status === 429) {
-      message.warning(error.response.data?.message || 'Quá nhiều yêu cầu đến hệ thống. Vui lòng chờ giây lát!');
+      message.warning(error.response.data?.message || i18n.t('common.rateLimited'));
     }
     return Promise.reject(error);
   }

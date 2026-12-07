@@ -9,22 +9,22 @@ import { normalizeTag, normalizeTags, displayTag } from '../utils/tags';
 const { Option } = Select;
 
 const colorOptions = [
-  { label: 'Xanh dương (Mặc định)', value: '#1890ff' },
-  { label: 'Xanh đậm', value: '#1d39c4' },
-  { label: 'Xanh lá', value: '#52c41a' },
-  { label: 'Xanh lá nhạt', value: '#a0d911' },
-  { label: 'Cyan', value: '#13c2c2' },
-  { label: 'Cam', value: '#fa8c16' },
-  { label: 'Vàng', value: '#fadb14' },
-  { label: 'Đỏ', value: '#f5222d' },
-  { label: 'Đỏ đậm', value: '#cf1322' },
-  { label: 'Hồng', value: '#eb2f96' },
-  { label: 'Hồng nhạt', value: '#ff85c0' },
-  { label: 'Tím', value: '#722ed1' },
-  { label: 'Tím nhạt', value: '#b37feb' },
-  { label: 'Nâu', value: '#8B4513' },
-  { label: 'Xám', value: '#8c8c8c' },
-  { label: 'Đen', value: '#262626' },
+  { labelKey: 'calendar.colorBlue', value: '#1890ff' },
+  { labelKey: 'calendar.colorDarkBlue', value: '#1d39c4' },
+  { labelKey: 'calendar.colorGreen', value: '#52c41a' },
+  { labelKey: 'calendar.colorLightGreen', value: '#a0d911' },
+  { labelKey: 'calendar.colorCyan', value: '#13c2c2' },
+  { labelKey: 'calendar.colorOrange', value: '#fa8c16' },
+  { labelKey: 'calendar.colorYellow', value: '#fadb14' },
+  { labelKey: 'calendar.colorRed', value: '#f5222d' },
+  { labelKey: 'calendar.colorDarkRed', value: '#cf1322' },
+  { labelKey: 'calendar.colorPink', value: '#eb2f96' },
+  { labelKey: 'calendar.colorLightPink', value: '#ff85c0' },
+  { labelKey: 'calendar.colorPurple', value: '#722ed1' },
+  { labelKey: 'calendar.colorLightPurple', value: '#b37feb' },
+  { labelKey: 'calendar.colorBrown', value: '#8B4513' },
+  { labelKey: 'calendar.colorGray', value: '#8c8c8c' },
+  { labelKey: 'calendar.colorBlack', value: '#262626' },
 ];
 
 /** Pre-filled time range for a new event (clicked day / dragged slot on the calendar) */
@@ -232,7 +232,7 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
       if (err.response?.data?.message) {
         message.error(err.response.data.message);
       } else {
-        message.error('Đã xảy ra lỗi, vui lòng thử lại.');
+        message.error(t('calendar.saveErrorRetry'));
       }
     }
   };
@@ -474,7 +474,7 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
                       verticalAlign: 'middle',
                     }}
                   />
-                  {opt.label}
+                  {t(opt.labelKey)}
                 </Space>
               </Option>
             ))}

@@ -6,11 +6,16 @@ import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import listPlugin from '@fullcalendar/list';
+import { useTranslation } from 'react-i18next';
 import { getSharedCalendar, accessSharedCalendar, SharedEvent, ShareErrorCode, ShareRange } from '../services/shareService';
+import { useAppLocale } from '../utils/useAppLocale';
+import { LanguageSelector } from '../components/LanguageSelector';
 
 const { Title, Text, Paragraph } = Typography;
 
 const SharedCalendarView: React.FC = () => {
+  const { t } = useTranslation();
+  const { antdLocale, fullCalendarLocale, fullCalendarLocales, intlLocale } = useAppLocale();
   const { token } = useParams<{ token: string }>();
   const [events, setEvents] = useState<SharedEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -41,15 +46,15 @@ const SharedCalendarView: React.FC = () => {
       const code: ShareErrorCode | undefined = res?.data?.code;
       if (code === 'PASSWORD_REQUIRED' || code === 'PASSWORD_INVALID') {
         setNeedsPassword(true);
-        if (pwd !== undefined) setPasswordError(res.data.message || 'Mật khẩu không đúng');
+        if (pwd !== undefined) setPasswordError(res.data.message || t('share.wrongPassword'));
       } else if (res?.status === 429 && pwd !== undefined) {
-        setPasswordError(res.data?.message || 'Thử quá nhiều lần. Vui lòng thử lại sau.');
+        setPasswordError(res.data?.message || t('share.tooManyAttempts'));
       } else if (res?.status === 410) {
-        setError('Link chia sẻ đã hết hạn');
+        setError(t('share.expired'));
       } else if (res?.status === 404) {
-        setError('Link chia sẻ không tồn tại');
+        setError(t('share.notFound'));
       } else {
-        setError('Không thể tải lịch chia sẻ');
+        setError(t('share.loadError'));
       }
     } finally {
       setLoading(false);
@@ -83,7 +88,7 @@ const SharedCalendarView: React.FC = () => {
   if (loading) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', background: '#f5f5f5' }}>
-        <Spin size="large" tip="Đang tải lịch..." />
+        <Spin size="large" tip={t('share.loadingCalendar')} />
       </div>
     );
   }
@@ -94,7 +99,7 @@ const SharedCalendarView: React.FC = () => {
         <Result
           status="warning"
           title={error}
-          subTitle="Vui lòng kiểm tra lại link hoặc liên hệ người chia sẻ."
+          subTitle={t('share.errorHint')}
         />
       </div>
     );
@@ -103,14 +108,17 @@ const SharedCalendarView: React.FC = () => {
   if (needsPassword) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', background: '#f5f5f5' }}>
-        <div style={{ background: '#fff', padding: 40, borderRadius: 12, boxShadow: '0 4px 24px rgba(0,0,0,0.08)', maxWidth: 400, width: '100%', textAlign: 'center' }}>
+        <div style={{ background: '#fff', padding: 40, borderRadius: 12, boxShadow: '0 4px 24px rgba(0,0,0,0.08)', maxWidth: 400, width: '100%', textAlign: 'center', position: 'relative' }}>
+          <div style={{ position: 'absolute', top: 12, right: 12 }}>
+            <LanguageSelector size="small" />
+          </div>
           <LockOutlined style={{ fontSize: 48, color: '#1890ff', marginBottom: 16 }} />
-          <Title level={4} style={{ marginBottom: 8 }}>Lịch được bảo vệ bằng mật khẩu</Title>
-          <Paragraph type="secondary">Nhập mật khẩu để xem lịch chia sẻ này.</Paragraph>
+          <Title level={4} style={{ marginBottom: 8 }}>{t('share.passwordProtectedTitle')}</Title>
+          <Paragraph type="secondary">{t('share.passwordProtectedDesc')}</Paragraph>
           {passwordError && <Text type="danger" style={{ display: 'block', marginBottom: 8 }}>{passwordError}</Text>}
           <Input.Password
             prefix={<LockOutlined />}
-            placeholder="Nhập mật khẩu"
+            placeholder={t('share.passwordPlaceholder')}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             onPressEnter={() => fetchShared(password)}
@@ -124,7 +132,7 @@ const SharedCalendarView: React.FC = () => {
             style={{ borderRadius: 6 }}
             onClick={() => fetchShared(password)}
           >
-            Xem lịch
+            {t('share.viewCalendar')}
           </Button>
         </div>
       </div>
@@ -132,35 +140,41 @@ const SharedCalendarView: React.FC = () => {
   }
 
   return (
-    <ConfigProvider theme={{ algorithm: antTheme.defaultAlgorithm }}>
+    <ConfigProvider locale={antdLocale} theme={{ algorithm: antTheme.defaultAlgorithm }}>
       <div style={{ maxWidth: 1200, margin: '0 auto', padding: '24px 16px' }}>
         {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
-          <CalendarOutlined style={{ fontSize: 28, color: '#1890ff' }} />
-          <div>
-            <Title level={3} style={{ margin: 0 }}>
-              {label || 'Lịch chia sẻ'}
-            </Title>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
-              <Tag icon={<EyeOutlined />} color="blue">Chỉ xem</Tag>
-              <Text type="secondary" style={{ fontSize: 13 }}>
-                {events.length} sự kiện
-              </Text>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <CalendarOutlined style={{ fontSize: 28, color: '#1890ff' }} />
+            <div>
+              <Title level={3} style={{ margin: 0 }}>
+                {label || t('share.defaultTitle')}
+              </Title>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                <Tag icon={<EyeOutlined />} color="blue">{t('share.viewOnly')}</Tag>
+                <Text type="secondary" style={{ fontSize: 13 }}>
+                  {t('share.eventCount', { count: events.length })}
+                </Text>
+              </div>
             </div>
           </div>
+          <LanguageSelector size="small" />
         </div>
 
         {/* Calendar */}
         <div style={{ background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
           <FullCalendar
             plugins={[dayGridPlugin, timeGridPlugin, listPlugin]}
+            locales={fullCalendarLocales}
+            locale={fullCalendarLocale}
+            firstDay={1}
             initialView="dayGridMonth"
             headerToolbar={{
               left: 'prev,next today',
               center: 'title',
               right: 'dayGridMonth,timeGridWeek,listWeek',
             }}
-            locale="vi"
+            buttonText={{ today: t('calendar.today'), month: t('calendar.monthView'), week: t('calendar.weekView'), day: t('calendar.dayView'), list: t('common.all') }}
             events={calendarEvents}
             // Load the events of the month/week being viewed, not a fixed 3-month window (SHR-03)
             datesSet={(info) => {
@@ -173,16 +187,16 @@ const SharedCalendarView: React.FC = () => {
             editable={false}
             selectable={false}
             allDaySlot={true}
-            allDayText="Cả ngày"
+            allDayText={t('calendar.allDayLabel')}
             eventClick={(info) => {
               const props = info.event.extendedProps;
               // Simple alert-style detail view
               const details = [
                 `📌 ${info.event.title}`,
                 props.description ? `📝 ${props.description}` : '',
-                props.category ? `📁 Danh mục: ${props.category}` : '',
-                props.tags?.length ? `🏷️ Tags: ${props.tags.join(', ')}` : '',
-                `⏰ ${new Date(info.event.startStr).toLocaleString('vi-VN')} — ${new Date(info.event.endStr).toLocaleString('vi-VN')}`,
+                props.category ? `📁 ${t('calendar.category')} ${props.category}` : '',
+                props.tags?.length ? `🏷️ ${t('calendar.tags')} ${props.tags.join(', ')}` : '',
+                `⏰ ${new Date(info.event.startStr).toLocaleString(intlLocale)} — ${new Date(info.event.endStr).toLocaleString(intlLocale)}`,
               ].filter(Boolean).join('\n');
               alert(details);
             }}

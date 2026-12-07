@@ -12,10 +12,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { createShareLink, getMyShareLinks, deleteShareLink, updateShareLink, ShareLinkItem } from '../services/shareService';
 import dayjs from 'dayjs';
-import relativeTime from 'dayjs/plugin/relativeTime';
-import 'dayjs/locale/vi';
-
-dayjs.extend(relativeTime);
+import { useAppLocale } from '../utils/useAppLocale';
 
 interface ShareCalendarModalProps {
   open: boolean;
@@ -24,6 +21,7 @@ interface ShareCalendarModalProps {
 
 const ShareCalendarModal: React.FC<ShareCalendarModalProps> = ({ open, onClose }) => {
   const { t } = useTranslation();
+  const { dayjsLocale } = useAppLocale();
   const [links, setLinks] = useState<ShareLinkItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -111,10 +109,10 @@ const ShareCalendarModal: React.FC<ShareCalendarModalProps> = ({ open, onClose }
       render: (v: string) =>
         v ? (
           <Tooltip title={dayjs(v).format('DD/MM/YYYY HH:mm')}>
-            <ClockCircleOutlined /> {dayjs(v).locale('vi').fromNow()}
+            <ClockCircleOutlined /> {dayjs(v).locale(dayjsLocale).fromNow()}
           </Tooltip>
         ) : (
-          <Typography.Text type="secondary">Không giới hạn</Typography.Text>
+          <Typography.Text type="secondary">{t('share.noExpiry')}</Typography.Text>
         ),
     },
     {
@@ -141,7 +139,7 @@ const ShareCalendarModal: React.FC<ShareCalendarModalProps> = ({ open, onClose }
       width: 90,
       render: (_: any, record: ShareLinkItem) => (
         <Space size="small">
-          <Tooltip title="Copy link">
+          <Tooltip title={t('share.copyLink')}>
             <Button size="small" icon={<CopyOutlined />} onClick={() => copyLink(record.token)} />
           </Tooltip>
           <Popconfirm title={t('share.deleteConfirm', 'Xoá link này?')} onConfirm={() => handleDelete(record._id)} okText={t('common.delete', 'Xoá')} cancelText={t('common.cancel', 'Huỷ')}>

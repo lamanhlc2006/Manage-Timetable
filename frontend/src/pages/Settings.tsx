@@ -50,11 +50,13 @@ import {
 } from '../services/googleSyncService';
 import { LanguageSelector } from '../components/LanguageSelector';
 import { useTheme } from '../context/ThemeContext';
+import { useAppLocale } from '../utils/useAppLocale';
 
 const { Title, Paragraph, Text } = Typography;
 
 export const Settings: React.FC = () => {
   const { t } = useTranslation();
+  const { intlLocale } = useAppLocale();
   const { theme, toggleTheme } = useTheme();
 
   const [profileLoading, setProfileLoading] = useState(false);
@@ -115,14 +117,14 @@ export const Settings: React.FC = () => {
     const urlParams = new URLSearchParams(window.location.search);
     const syncResult = urlParams.get('google_sync');
     if (syncResult === 'success') {
-      message.success('Đã kết nối và đồng bộ thành công với Google Calendar!');
+      message.success(t('settings.googleConnectSuccess'));
       window.history.replaceState({}, document.title, window.location.pathname);
       loadGoogleStatus();
     } else if (syncResult === 'error') {
-      message.error('Lỗi khi kết nối với Google Calendar.');
+      message.error(t('settings.googleConnectError'));
       window.history.replaceState({}, document.title, window.location.pathname);
     }
-  }, [loadGoogleStatus]);
+  }, [loadGoogleStatus, t]);
 
   const handleConnectGoogle = async () => {
     setGoogleLoading(true);
@@ -130,7 +132,7 @@ export const Settings: React.FC = () => {
       const url = await getGoogleAuthUrl();
       window.location.href = url;
     } catch (err: any) {
-      message.error(err.response?.data?.message || 'Không thể tạo liên kết OAuth Google');
+      message.error(err.response?.data?.message || t('settings.googleAuthUrlError'));
       setGoogleLoading(false);
     }
   };
@@ -141,7 +143,7 @@ export const Settings: React.FC = () => {
       message.success(res.message);
       setGoogleStatus((prev) => ({ ...prev, syncEnabled: res.syncEnabled }));
     } catch (err: any) {
-      message.error(err.response?.data?.message || 'Lỗi khi cập nhật trạng thái đồng bộ');
+      message.error(err.response?.data?.message || t('settings.googleToggleError'));
     }
   };
 
@@ -152,7 +154,7 @@ export const Settings: React.FC = () => {
       message.success(res.message);
       setGoogleStatus({ connected: false, syncEnabled: false, lastSyncAt: null });
     } catch (err: any) {
-      message.error(err.response?.data?.message || 'Lỗi ngắt kết nối');
+      message.error(err.response?.data?.message || t('settings.googleDisconnectError'));
     } finally {
       setGoogleLoading(false);
     }
@@ -162,10 +164,10 @@ export const Settings: React.FC = () => {
     setSyncingNow(true);
     try {
       const res = await syncGoogleNow();
-      message.success(res.message || 'Đồng bộ Google Calendar thành công!');
+      message.success(res.message || t('settings.googleSyncSuccess'));
       loadGoogleStatus();
     } catch (err: any) {
-      message.error(err.response?.data?.message || 'Lỗi khi đồng bộ Google Calendar');
+      message.error(err.response?.data?.message || t('settings.googleSyncError'));
     } finally {
       setSyncingNow(false);
     }
@@ -341,7 +343,7 @@ export const Settings: React.FC = () => {
 
   const handleChangePassword = async (values: any) => {
     if (values.newPassword !== values.confirmPassword) {
-      message.error(t('auth.confirmPassword') + ' mismatch');
+      message.error(t('settings.passwordMismatch'));
       return;
     }
     setPasswordLoading(true);
@@ -475,7 +477,7 @@ export const Settings: React.FC = () => {
         if (record.isSystem) {
           return (
             <Tooltip title={t('settings.systemCategory')}>
-              <Tag color="warning" bordered={false} style={{ margin: 0 }}>Cố định</Tag>
+              <Tag color="warning" bordered={false} style={{ margin: 0 }}>{t('settings.fixedTag')}</Tag>
             </Tooltip>
           );
         }
@@ -598,7 +600,7 @@ export const Settings: React.FC = () => {
             label={t('auth.username')}
             rules={[
               { required: true, message: t('auth.usernameRequired') },
-              { min: 3, message: 'Tên tài khoản phải có ít nhất 3 ký tự!' },
+              { min: 3, message: t('settings.usernameMinLength') },
             ]}
           >
             <Input prefix={<UserOutlined style={{ color: 'rgba(0,0,0,0.25)' }} />} placeholder={t('auth.username')} style={{ borderRadius: '6px' }} />
@@ -722,7 +724,7 @@ export const Settings: React.FC = () => {
       label: (
         <span>
           <LockOutlined />
-          Bảo mật
+          {t('settings.securityTab')}
         </span>
       ),
       children: (
@@ -735,27 +737,27 @@ export const Settings: React.FC = () => {
         >
           <Form.Item
             name="currentPassword"
-            label="Mật khẩu hiện tại"
-            rules={[{ required: true, message: 'Vui lòng điền mật khẩu hiện tại!' }]}
+            label={t('settings.currentPassword')}
+            rules={[{ required: true, message: t('settings.currentPasswordRequired') }]}
           >
-            <Input.Password prefix={<LockOutlined style={{ color: 'rgba(0,0,0,0.25)' }} />} placeholder="Mật khẩu hiện tại" style={{ borderRadius: '6px' }} />
+            <Input.Password prefix={<LockOutlined style={{ color: 'rgba(0,0,0,0.25)' }} />} placeholder={t('settings.currentPassword')} style={{ borderRadius: '6px' }} />
           </Form.Item>
 
           <Form.Item
             name="newPassword"
-            label="Mật khẩu mới"
+            label={t('settings.newPassword')}
             rules={[
-              { required: true, message: 'Vui lòng điền mật khẩu mới!' },
-              { min: 6, message: 'Mật khẩu phải có ít nhất 6 ký tự!' },
+              { required: true, message: t('settings.newPasswordRequired') },
+              { min: 6, message: t('settings.newPasswordMinLength') },
             ]}
           >
-            <Input.Password prefix={<KeyOutlined style={{ color: 'rgba(0,0,0,0.25)' }} />} placeholder="Mật khẩu mới" style={{ borderRadius: '6px' }} />
+            <Input.Password prefix={<KeyOutlined style={{ color: 'rgba(0,0,0,0.25)' }} />} placeholder={t('settings.newPassword')} style={{ borderRadius: '6px' }} />
           </Form.Item>
 
           <Form.Item
             name="confirmPassword"
             label={t('auth.confirmPassword')}
-            rules={[{ required: true, message: 'Vui lòng xác nhận mật khẩu!' }]}
+            rules={[{ required: true, message: t('settings.confirmPasswordRequired') }]}
           >
             <Input.Password prefix={<KeyOutlined style={{ color: 'rgba(0,0,0,0.25)' }} />} placeholder={t('auth.confirmPassword')} style={{ borderRadius: '6px' }} />
           </Form.Item>
@@ -941,14 +943,14 @@ export const Settings: React.FC = () => {
                       message.success(t('settings.feedCopied', 'Đã sao chép link!'));
                     }}
                   >
-                    Copy
+                    {t('settings.copyButton')}
                   </Button>
                 </Input.Group>
                 <Typography.Paragraph type="secondary" style={{ fontSize: 11, marginBottom: 0 }}>
                   {'💡 '}<strong>{t('settings.feedHowTo', 'Cách dùng')}:</strong><br />
-                  {'• Google Calendar: Settings → Add calendar → From URL → paste link'}<br />
-                  {'• Apple Calendar: File → New Calendar Subscription → paste link'}<br />
-                  {'• Outlook: Add calendar → Subscribe from web → paste link'}
+                  {t('settings.feedGuideGoogle')}<br />
+                  {t('settings.feedGuideApple')}<br />
+                  {t('settings.feedGuideOutlook')}
                 </Typography.Paragraph>
                 <Button danger size="small" loading={feedLoading} style={{ alignSelf: 'flex-start', borderRadius: 6 }} onClick={async () => {
                   setFeedLoading(true);
@@ -998,7 +1000,7 @@ export const Settings: React.FC = () => {
             title={
               <Space>
                 <CloudSyncOutlined style={{ color: '#4285F4' }} />
-                <span>Đồng bộ 2 chiều với Google Calendar</span>
+                <span>{t('settings.googleSyncTitle')}</span>
               </Space>
             }
             style={{ borderRadius: '8px' }}
@@ -1008,16 +1010,16 @@ export const Settings: React.FC = () => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Space>
                     <CheckCircleOutlined style={{ color: '#52c41a', fontSize: '18px' }} />
-                    <Text strong style={{ color: '#52c41a' }}>Đã kết nối tài khoản Google Calendar</Text>
+                    <Text strong style={{ color: '#52c41a' }}>{t('settings.googleConnected')}</Text>
                   </Space>
-                  <Tag color="success">HOẠT ĐỘNG</Tag>
+                  <Tag color="success">{t('settings.googleActiveTag')}</Tag>
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#fafafa', padding: '12px 16px', borderRadius: '6px' }}>
                   <div>
-                    <Text strong style={{ display: 'block' }}>Tự động đồng bộ 2 chiều</Text>
+                    <Text strong style={{ display: 'block' }}>{t('settings.googleAutoSync')}</Text>
                     <Text type="secondary" style={{ fontSize: '12px' }}>
-                      Tự động đẩy sự kiện mới lên Google và kéo sự kiện mới nhất về ứng dụng
+                      {t('settings.googleAutoSyncDesc')}
                     </Text>
                   </div>
                   <Switch
@@ -1028,7 +1030,7 @@ export const Settings: React.FC = () => {
 
                 {googleStatus.lastSyncAt && (
                   <Text type="secondary" style={{ fontSize: '12px', display: 'block' }}>
-                    Lần đồng bộ gần nhất: {new Date(googleStatus.lastSyncAt).toLocaleString('vi-VN')}
+                    {t('settings.googleLastSync')}: {new Date(googleStatus.lastSyncAt).toLocaleString(intlLocale)}
                   </Text>
                 )}
 
@@ -1039,18 +1041,18 @@ export const Settings: React.FC = () => {
                     loading={syncingNow}
                     onClick={handleSyncGoogleNow}
                   >
-                    Đồng bộ ngay
+                    {t('settings.googleSyncNow')}
                   </Button>
                   <Popconfirm
-                    title="Ngắt kết nối với Google Calendar?"
-                    description="Sau khi ngắt kết nối, các sự kiện mới sẽ không còn được tự động đồng bộ."
+                    title={t('settings.googleDisconnectConfirm')}
+                    description={t('settings.googleDisconnectDesc')}
                     onConfirm={handleDisconnectGoogle}
-                    okText="Ngắt kết nối"
-                    cancelText="Hủy"
+                    okText={t('settings.googleDisconnect')}
+                    cancelText={t('common.cancel')}
                     okButtonProps={{ danger: true }}
                   >
                     <Button danger icon={<DisconnectOutlined />}>
-                      Ngắt kết nối
+                      {t('settings.googleDisconnect')}
                     </Button>
                   </Popconfirm>
                 </Space>
@@ -1058,7 +1060,7 @@ export const Settings: React.FC = () => {
             ) : (
               <Space direction="vertical" style={{ width: '100%' }} size="middle">
                 <Paragraph type="secondary" style={{ marginBottom: 0 }}>
-                  Kết nối ứng dụng với tài khoản Google Calendar để tự động đồng bộ các lịch trình học tập, công việc 2 chiều trên cả máy tính và điện thoại.
+                  {t('settings.googleIntro')}
                 </Paragraph>
                 <Button
                   type="primary"
@@ -1068,7 +1070,7 @@ export const Settings: React.FC = () => {
                   style={{ background: '#4285F4', borderColor: '#4285F4', borderRadius: '6px' }}
                   size="large"
                 >
-                  Kết nối với Google Calendar
+                  {t('settings.googleConnectBtn')}
                 </Button>
               </Space>
             )}
@@ -1117,9 +1119,9 @@ export const Settings: React.FC = () => {
           <Form.Item
             name="name"
             label={t('settings.categoryName')}
-            rules={[{ required: true, message: 'Vui lòng nhập tên danh mục!' }]}
+            rules={[{ required: true, message: t('calendar.categoryNameRequired') }]}
           >
-            <Input placeholder="Ví dụ: Học tập, Cá nhân..." />
+            <Input placeholder={t('settings.categoryPlaceholder')} />
           </Form.Item>
 
           <Form.Item name="icon" label={t('settings.icon')}>
@@ -1129,7 +1131,7 @@ export const Settings: React.FC = () => {
           <Form.Item
             name="color"
             label={t('settings.color')}
-            rules={[{ required: true, message: 'Vui lòng chọn màu sắc!' }]}
+            rules={[{ required: true, message: t('settings.tagColorRequired') }]}
           >
             <ColorPicker showText />
           </Form.Item>

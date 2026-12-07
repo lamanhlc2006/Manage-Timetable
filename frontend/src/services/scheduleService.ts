@@ -1,6 +1,7 @@
 import api from './api';
 import { queueCreate, queueUpdate, queueDelete, mergePendingChanges } from './offlineSync';
 import { DEFAULT_CATEGORY } from '../constants';
+import i18n from '../i18n';
 
 export interface UserRef {
   _id: string;
@@ -68,8 +69,8 @@ const getOfflineSchedules = (): ScheduleEvent[] => {
     const defaultSchedules: ScheduleEvent[] = [
       {
         _id: 'offline-event-1',
-        title: 'Họp giao ban đầu tuần',
-        description: 'Thảo luận kế hoạch phát triển dự án và phân công công việc.',
+        title: i18n.t('calendar.demoEvent1Title'),
+        description: i18n.t('calendar.demoEvent1Desc'),
         startTime: new Date(new Date().setHours(9, 0, 0, 0)).toISOString(),
         endTime: new Date(new Date().setHours(11, 0, 0, 0)).toISOString(),
         color: '#1890ff',
@@ -86,8 +87,8 @@ const getOfflineSchedules = (): ScheduleEvent[] => {
       },
       {
         _id: 'offline-event-2',
-        title: 'Review thiết kế UI/UX',
-        description: 'Xem xét các thiết kế mới cho phân hệ Quản lý Thời gian biểu.',
+        title: i18n.t('calendar.demoEvent2Title'),
+        description: i18n.t('calendar.demoEvent2Desc'),
         startTime: new Date(new Date().setDate(new Date().getDate() + 1)).toISOString(),
         endTime: new Date(new Date().setDate(new Date().getDate() + 1)).toISOString(),
         color: '#52c41a',
@@ -189,7 +190,7 @@ export const updateSchedule = async (
     const schedules = getOfflineSchedules();
     const index = schedules.findIndex(item => item._id === id);
     if (index === -1) {
-      throw new Error('Không tìm thấy sự kiện');
+      throw new Error(i18n.t('calendar.scheduleNotFoundError'));
     }
     
     const updatedEvent: ScheduleEvent = {
@@ -218,7 +219,7 @@ export const patchScheduleTime = async (
     const schedules = getOfflineSchedules();
     const index = schedules.findIndex((item) => item._id === id);
     if (index === -1) {
-      throw new Error('Không tìm thấy sự kiện');
+      throw new Error(i18n.t('calendar.scheduleNotFoundError'));
     }
 
     const updatedEvent: ScheduleEvent = {
@@ -240,13 +241,13 @@ export const deleteSchedule = async (id: string, deleteMode?: 'all' | 'current' 
   if (!isOffline() && !navigator.onLine) {
     // Keeps the scope (PWA-02); deleting an unsynced event just drops it from the queue
     queueDelete(id, deleteMode);
-    return { message: 'Xóa thành công', id };
+    return { message: i18n.t('common.deleteSuccess'), id };
   }
   if (isOffline()) {
     const schedules = getOfflineSchedules();
     const filtered = schedules.filter(item => item._id !== id);
     saveOfflineSchedules(filtered);
-    return { message: 'Xóa thành công', id };
+    return { message: i18n.t('common.deleteSuccess'), id };
   }
   const query = deleteMode ? `?deleteMode=${deleteMode}` : '';
   const response = await api.delete<{ message: string; id: string }>(`/schedules/${id}${query}`);
@@ -369,7 +370,7 @@ export const importIcsSchedules = async (
       startTime: item.startTime,
       endTime: item.endTime,
       color: item.color || '#1890ff',
-      category: item.category || 'Nhập từ file',
+      category: item.category || i18n.t('icsImport.defaultCategory'),
       priority: (item.priority as any) || 'medium',
       isAllDay: item.isAllDay,
       recurrence: item.recurrence,
@@ -383,7 +384,7 @@ export const importIcsSchedules = async (
     saveOfflineSchedules(updated);
 
     return {
-      message: `Đã nhập thành công ${newSchedules.length} sự kiện vào lịch trình (Offline)`,
+      message: i18n.t('icsImport.offlineImported', { count: newSchedules.length }),
       count: newSchedules.length,
       schedules: newSchedules,
     };
