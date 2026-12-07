@@ -3,7 +3,7 @@
 Agent code làm **đúng 1 task mỗi lần chạy**: task đầu tiên còn `[ ]` từ trên xuống. Quy trình chi tiết: [AGENTS.md](AGENTS.md).
 Chi tiết từng mã lỗi: `docs/analysis/NN_*.md` (cột số `NN` ghi bên cạnh).
 
-**Nhánh đợt hiện tại:** `fix/i18n-medium` (tách từ `main`).
+**Nhánh đợt hiện tại:** `fix/batch-02` (tách từ `main`, đợt 2). Đợt 1 đã merge vào `main` (PR #2).
 
 Ký hiệu: `[ ]` chưa làm · `[x]` đã commit trên máy · `[~]` làm một phần / bị chặn (ghi lý do ngay dưới).
 
