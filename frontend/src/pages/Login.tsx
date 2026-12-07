@@ -43,13 +43,15 @@ export const Login: React.FC = () => {
       localStorage.setItem('user', JSON.stringify(response.data));
       localStorage.setItem('offlineMode', 'false');
       window.dispatchEvent(new Event('auth:login'));
-      message.success(`Đăng nhập thành công với tài khoản ${response.data.username}!`);
+      message.success(t('auth.loginAsSuccess', { username: response.data.username }));
       navigate('/dashboard');
     } catch (error: any) {
       console.error('Quick login failed:', error);
-      let msg = 'Không thể kết nối đến máy chủ backend (Port 5000) hoặc MongoDB. Vui lòng đảm bảo backend đang chạy!';
-      if (error.response?.status === 401 || error.response?.status === 400) {
-        msg = 'Chưa có tài khoản demo. Bật SEED=true và đặt SEED_*_PASSWORD ở backend, mật khẩu trùng VITE_DEMO_*_PASSWORD.';
+      let msg = t('auth.backendMongoError');
+      if (error.response?.data?.code === 'ACCOUNT_LOCKED') {
+        msg = t('auth.accountLocked');
+      } else if (error.response?.status === 401 || error.response?.status === 400) {
+        msg = t('auth.demoNotSeeded');
       } else if (error.response?.data?.message) {
         msg = error.response.data.message;
       }
@@ -71,15 +73,17 @@ export const Login: React.FC = () => {
       localStorage.setItem('user', JSON.stringify(response.data));
       localStorage.setItem('offlineMode', 'false');
       window.dispatchEvent(new Event('auth:login'));
-      message.success(`Chào mừng ${response.data.username} trở lại!`);
+      message.success(t('auth.welcomeBack', { username: response.data.username }));
       navigate('/dashboard');
     } catch (error: any) {
       console.error(error);
-      let msg = 'Đăng nhập thất bại, vui lòng kiểm tra lại thông tin.';
-      if (error.response?.data?.message) {
+      let msg = t('auth.loginFailed');
+      if (error.response?.data?.code === 'ACCOUNT_LOCKED') {
+        msg = t('auth.accountLocked');
+      } else if (error.response?.data?.message) {
         msg = error.response.data.message;
       } else if (!error.response) {
-        msg = 'Không thể kết nối đến máy chủ backend (Port 5000). Vui lòng kiểm tra dịch vụ backend.';
+        msg = t('auth.backendConnectionError');
       }
       message.error(msg);
     } finally {
@@ -99,15 +103,15 @@ export const Login: React.FC = () => {
       localStorage.setItem('user', JSON.stringify(response.data));
       localStorage.setItem('offlineMode', 'false');
       window.dispatchEvent(new Event('auth:login'));
-      message.success(`Đăng ký tài khoản ${response.data.username} thành công!`);
+      message.success(t('auth.registerAsSuccess', { username: response.data.username }));
       navigate('/dashboard');
     } catch (error: any) {
       console.error(error);
-      let msg = 'Đăng ký thất bại, vui lòng thử lại.';
+      let msg = t('auth.registerFailed');
       if (error.response?.data?.message) {
         msg = error.response.data.message;
       } else if (!error.response) {
-        msg = 'Không thể kết nối đến máy chủ backend (Port 5000). Vui lòng kiểm tra dịch vụ backend.';
+        msg = t('auth.backendConnectionError');
       }
       message.error(msg);
     } finally {
@@ -227,7 +231,7 @@ export const Login: React.FC = () => {
                 label={t('auth.password')}
                 rules={[
                   { required: true, message: t('auth.passwordRequired') },
-                  { min: 6, message: t('auth.passwordRequired') },
+                  { min: 6, message: t('auth.passwordMinLength') },
                 ]}
               >
                 <Input.Password
@@ -238,7 +242,7 @@ export const Login: React.FC = () => {
 
               <Form.Item style={{ marginTop: '24px' }}>
                 <Button type="primary" htmlType="submit" block loading={loading} style={{ borderRadius: '6px' }}>
-                  Đăng Ký
+                  {t('auth.register')}
                 </Button>
               </Form.Item>
             </Form>
@@ -249,7 +253,7 @@ export const Login: React.FC = () => {
           <>
             <Divider style={{ margin: '16px 0', borderColor: '#f0f0f0' }}>
               <span style={{ color: '#8c8c8c', fontSize: '13px', fontWeight: 'normal' }}>
-                Hoặc Trải nghiệm nhanh (Demo)
+                {t('auth.demoQuickLogin')}
               </span>
             </Divider>
 
@@ -266,7 +270,7 @@ export const Login: React.FC = () => {
                   height: '40px'
                 }}
               >
-                Quyền Admin (Tạo/Sửa)
+                {t('auth.demoAdmin')}
               </Button>
               <Button
                 onClick={() => handleQuickLogin('user')}
@@ -280,7 +284,7 @@ export const Login: React.FC = () => {
                   height: '40px'
                 }}
               >
-                Quyền User (Xem)
+                {t('auth.demoUser')}
               </Button>
             </div>
           </>

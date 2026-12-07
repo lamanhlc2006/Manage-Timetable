@@ -17,9 +17,6 @@ import { AppSidebar } from './AppSidebar';
 import { MobileBottomNav } from './MobileBottomNav';
 import { requestNotificationPermission, subscribeUserToWebPush, unsubscribeUserFromWebPush } from '../utils/pwaHelper';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
-import dayjs from 'dayjs';
-import relativeTime from 'dayjs/plugin/relativeTime';
-import 'dayjs/locale/vi';
 import { useTheme } from '../context/ThemeContext';
 import { playChimeSound } from '../utils/soundHelper';
 import api from '../services/api';
@@ -33,14 +30,13 @@ import {
 import { getUpcomingSchedules, ScheduleEvent } from '../services/scheduleService';
 import { subscribeToScheduleEvents, disconnectSocket } from '../services/socketService';
 import { clearUserSessionData } from '../utils/sessionCleanup';
-
-dayjs.extend(relativeTime);
-dayjs.locale('vi');
+import { useAppLocale } from '../utils/useAppLocale';
 
 const { Content } = Layout;
 
 export const CommonLayout: React.FC = () => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  useAppLocale();
   const { theme, toggleTheme } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
@@ -83,11 +79,6 @@ export const CommonLayout: React.FC = () => {
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
-
-  useEffect(() => {
-    const lang = i18n.language || 'vi';
-    dayjs.locale(lang === 'en' ? 'en' : 'vi');
-  }, [i18n.language]);
 
   // ============ User Data ============
   const userString = localStorage.getItem('user');

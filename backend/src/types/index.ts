@@ -19,6 +19,9 @@ export interface IUser extends Document {
   bufferMinutes?: number;
   emailNotifications?: boolean;
   notificationEmail?: string;
+  pendingEmail?: string;
+  emailVerificationToken?: string;
+  emailVerificationExpires?: Date;
   calendarFeedToken?: string;
   passwordChangedAt?: Date;
   timezone?: string;

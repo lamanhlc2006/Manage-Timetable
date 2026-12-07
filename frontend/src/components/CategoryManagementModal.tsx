@@ -43,7 +43,7 @@ export const CategoryManagementModal: React.FC<CategoryManagementModalProps> = (
 
   const handleSubmit = async () => {
     if (!newCatName.trim()) {
-      message.warning('Vui lòng nhập tên danh mục');
+      message.warning(t('calendar.categoryNameRequired'));
       return;
     }
     try {
@@ -57,7 +57,7 @@ export const CategoryManagementModal: React.FC<CategoryManagementModalProps> = (
       handleCancelEdit();
       onCategoryChange();
     } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Lỗi khi lưu danh mục');
+      message.error(err?.response?.data?.message || t('calendar.categoryActionError'));
     }
   };
 
@@ -67,7 +67,7 @@ export const CategoryManagementModal: React.FC<CategoryManagementModalProps> = (
       message.success(t('settings.categoryDeleted'));
       onCategoryChange();
     } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Lỗi khi xóa danh mục');
+      message.error(err?.response?.data?.message || t('calendar.deleteCategoryError'));
     }
   };
 
@@ -88,13 +88,13 @@ export const CategoryManagementModal: React.FC<CategoryManagementModalProps> = (
         </div>
         <Space wrap size="small">
           <Input
-            placeholder="Icon (VD: 🚀, 📚)"
+            placeholder={t('settings.iconExamplePlaceholder')}
             value={newCatIcon}
             onChange={(e) => setNewCatIcon(e.target.value)}
             style={{ width: '70px', textAlign: 'center' }}
           />
           <Input
-            placeholder="Tên danh mục..."
+            placeholder={t('settings.categoryNamePlaceholder')}
             value={newCatName}
             onChange={(e) => setNewCatName(e.target.value)}
             style={{ width: '150px' }}
@@ -104,11 +104,11 @@ export const CategoryManagementModal: React.FC<CategoryManagementModalProps> = (
             onChange={(color) => setNewCatColor(color.toHexString())}
           />
           <Button type="primary" onClick={handleSubmit}>
-            {editingCatId ? 'Lưu' : 'Thêm'}
+            {editingCatId ? t('common.save') : t('common.add')}
           </Button>
           {editingCatId && (
             <Button onClick={handleCancelEdit}>
-              Hủy
+              {t('common.cancel')}
             </Button>
           )}
         </Space>
@@ -129,14 +129,14 @@ export const CategoryManagementModal: React.FC<CategoryManagementModalProps> = (
                       onClick={() => handleEditInitiate(cat)}
                       style={{ padding: 0 }}
                     >
-                      Sửa
+                      {t('common.edit')}
                     </Button>,
                     <Popconfirm
-                      title="Xóa danh mục này?"
-                      description="Các sự kiện dùng danh mục này sẽ giữ nguyên."
+                      title={t('settings.deleteCategoryConfirm')}
+                      description={t('settings.deleteCategoryDesc')}
                       onConfirm={() => handleDelete(cat._id)}
-                      okText="Xóa"
-                      cancelText="Hủy"
+                      okText={t('common.delete')}
+                      cancelText={t('common.cancel')}
                       okButtonProps={{ danger: true }}
                     >
                       <Button
@@ -145,11 +145,11 @@ export const CategoryManagementModal: React.FC<CategoryManagementModalProps> = (
                         size="small"
                         style={{ padding: 0 }}
                       >
-                        Xóa
+                        {t('common.delete')}
                       </Button>
                     </Popconfirm>,
                   ]
-                : [<Tag color="default">Hệ thống</Tag>]
+                : [<Tag color="default">{t('settings.systemTag')}</Tag>]
             }
           >
             <Space>

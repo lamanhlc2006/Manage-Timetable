@@ -3,24 +3,26 @@ import { Card, Form, Input, DatePicker, Select, Button, Space, message, Alert } 
 import { PlusCircleOutlined, ArrowLeftOutlined, WarningOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
+import { useTranslation } from 'react-i18next';
 import { createSchedule, CreateScheduleInput } from '../services/scheduleService';
 
 const { Option } = Select;
 const { RangePicker } = DatePicker;
 
 export const CreateSchedule: React.FC = () => {
+  const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const [form] = Form.useForm();
 
   // Color options for calendar events
   const colorOptions = [
-    { label: 'Blue (Mặc định)', value: '#1890ff' },
-    { label: 'Green (Học tập)', value: '#52c41a' },
-    { label: 'Orange (Họp hành)', value: '#fa8c16' },
-    { label: 'Red (Quan trọng)', value: '#f5222d' },
-    { label: 'Purple (Cá nhân)', value: '#722ed1' },
-    { label: 'Cyan (Dự án)', value: '#13c2c2' },
+    { label: t('calendar.colorBlue'), value: '#1890ff' },
+    { label: t('createSchedule.colorStudy'), value: '#52c41a' },
+    { label: t('createSchedule.colorMeeting'), value: '#fa8c16' },
+    { label: t('createSchedule.colorImportant'), value: '#f5222d' },
+    { label: t('createSchedule.colorPersonal'), value: '#722ed1' },
+    { label: t('createSchedule.colorProject'), value: '#13c2c2' },
   ];
 
   // Route Guard: Redirect non-admin users
@@ -30,7 +32,7 @@ export const CreateSchedule: React.FC = () => {
       try {
         const user = JSON.parse(userString);
         if (user.role !== 'admin') {
-          message.warning('Bạn không có quyền truy cập trang này.');
+          message.warning(t('createSchedule.noPermission'));
           navigate('/dashboard');
         }
       } catch (err) {
@@ -40,14 +42,14 @@ export const CreateSchedule: React.FC = () => {
     } else {
       navigate('/login');
     }
-  }, [navigate]);
+  }, [navigate, t]);
 
   const onFinish = async (values: any) => {
     setLoading(true);
     const [startDayjs, endDayjs] = values.range;
 
     if (startDayjs.isAfter(endDayjs) || startDayjs.isSame(endDayjs)) {
-      message.error('Thời gian bắt đầu phải trước thời gian kết thúc!');
+      message.error(t('calendar.startTimeBeforeEndTime'));
       setLoading(false);
       return;
     }
@@ -62,11 +64,11 @@ export const CreateSchedule: React.FC = () => {
 
     try {
       await createSchedule(inputData);
-      message.success('Tạo lịch trình mới thành công!');
+      message.success(t('calendar.createSuccess'));
       navigate('/dashboard');
     } catch (err: any) {
       console.error(err);
-      const msg = err.response?.data?.message || 'Đã xảy ra lỗi khi tạo lịch trình, vui lòng thử lại.';
+      const msg = err.response?.data?.message || t('createSchedule.createError');
       message.error(msg);
     } finally {
       setLoading(false);
@@ -76,12 +78,12 @@ export const CreateSchedule: React.FC = () => {
   return (
     <div style={{ maxWidth: '650px', margin: '0 auto', padding: '12px 0' }}>
       <Alert
-        message="⚠️ Trang này đã được thay thế"
+        message={t('createSchedule.deprecatedTitle')}
         description={
           <span>
-            Bạn có thể tạo lịch trình nhanh hơn trực tiếp trên <strong>Dashboard</strong> bằng cách click vào calendar hoặc nhấn nút <strong>Quick Add</strong>.{' '}
+            {t('createSchedule.deprecatedDescPrefix')}{' '}
             <Button type="link" size="small" onClick={() => navigate('/dashboard')} style={{ padding: 0 }}>
-              Đi tới Dashboard →
+              {t('createSchedule.goToDashboard')}
             </Button>
           </span>
         }
@@ -96,7 +98,7 @@ export const CreateSchedule: React.FC = () => {
           onClick={() => navigate('/dashboard')}
           style={{ borderRadius: '6px' }}
         />
-        <h2 style={{ margin: 0, fontWeight: 600 }}>Tạo Lịch Trình Mới</h2>
+        <h2 style={{ margin: 0, fontWeight: 600 }}>{t('calendar.createEventTitle')}</h2>
       </div>
 
       <Card 
@@ -118,35 +120,35 @@ export const CreateSchedule: React.FC = () => {
         >
           <Form.Item
             name="title"
-            label="Tiêu đề lịch trình"
-            rules={[{ required: true, message: 'Vui lòng điền tiêu đề lịch trình!' }]}
+            label={t('calendar.eventTitle')}
+            rules={[{ required: true, message: t('calendar.titleRequired') }]}
           >
-            <Input placeholder="Ví dụ: Lớp học ReactJS, Họp giao ban,..." style={{ borderRadius: '6px' }} />
+            <Input placeholder={t('calendar.eventTitlePlaceholder')} style={{ borderRadius: '6px' }} />
           </Form.Item>
 
-          <Form.Item name="description" label="Ghi chú / Mô tả chi tiết">
-            <Input.TextArea rows={4} placeholder="Nội dung chi tiết của lịch trình..." style={{ borderRadius: '6px' }} />
+          <Form.Item name="description" label={t('calendar.notes')}>
+            <Input.TextArea rows={4} placeholder={t('calendar.notesPlaceholder')} style={{ borderRadius: '6px' }} />
           </Form.Item>
 
           <Form.Item
             name="range"
-            label="Thời gian bắt đầu & kết thúc"
-            rules={[{ required: true, message: 'Vui lòng chọn thời gian bắt đầu và kết thúc!' }]}
+            label={t('calendar.timeRangeLabel')}
+            rules={[{ required: true, message: t('calendar.timeRequired') }]}
           >
             <RangePicker
               showTime={{ format: 'HH:mm' }}
               format="YYYY-MM-DD HH:mm"
               style={{ width: '100%', borderRadius: '6px' }}
-              placeholder={['Bắt đầu', 'Kết thúc']}
+              placeholder={[t('calendar.start'), t('calendar.end')]}
             />
           </Form.Item>
 
           <Form.Item 
             name="color" 
-            label="Màu sắc đại diện"
-            rules={[{ required: true, message: 'Vui lòng chọn màu sắc!' }]}
+            label={t('calendar.colorLabel')}
+            rules={[{ required: true, message: t('createSchedule.colorRequired') }]}
           >
-            <Select placeholder="Chọn màu sắc hiển thị trên lịch" style={{ borderRadius: '6px' }}>
+            <Select placeholder={t('calendar.selectColorPlaceholder')} style={{ borderRadius: '6px' }}>
               {colorOptions.map((opt) => (
                 <Option key={opt.value} value={opt.value}>
                   <Space>
@@ -170,7 +172,7 @@ export const CreateSchedule: React.FC = () => {
           <Form.Item style={{ marginBottom: 0, marginTop: '32px', textAlign: 'right' }}>
             <Space size="middle">
               <Button onClick={() => navigate('/dashboard')} style={{ borderRadius: '6px' }}>
-                Hủy
+                {t('common.cancel')}
               </Button>
               <Button 
                 type="primary" 
@@ -179,7 +181,7 @@ export const CreateSchedule: React.FC = () => {
                 icon={<PlusCircleOutlined />}
                 style={{ borderRadius: '6px' }}
               >
-                Tạo mới
+                {t('calendar.createNew')}
               </Button>
             </Space>
           </Form.Item>

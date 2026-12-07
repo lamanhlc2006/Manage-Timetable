@@ -76,6 +76,18 @@ const UserSchema = new Schema<IUser>(
       trim: true,
       lowercase: true,
     },
+    pendingEmail: {
+      type: String,
+      trim: true,
+      lowercase: true,
+    },
+    emailVerificationToken: {
+      type: String,
+      select: false,
+    },
+    emailVerificationExpires: {
+      type: Date,
+    },
     passwordChangedAt: {
       type: Date,
     },

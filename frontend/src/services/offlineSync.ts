@@ -1,5 +1,6 @@
 import { message } from 'antd';
 import type { ScheduleEvent, CreateScheduleInput } from './scheduleService';
+import i18n from '../i18n';
 
 /**
  * Offline queue for schedule changes made without a connection.
@@ -235,14 +236,17 @@ const runSync = async (): Promise<number> => {
   if (failed.length > 0) {
     writeList(FAILED_KEY, [...getFailedOfflineActions(), ...failed]);
     message.warning(
-      `${failed.length} thay đổi tạo khi ngoại tuyến không lưu được (ví dụ trùng lịch): ${failed.map((f) => f.payload?.title || f.scheduleId).join(', ')}`,
+      i18n.t('offline.syncFailed', {
+        count: failed.length,
+        items: failed.map((f) => f.payload?.title || f.scheduleId).join(', '),
+      }),
       8
     );
     window.dispatchEvent(new CustomEvent('offline-sync-failed', { detail: failed }));
   }
 
   if (syncedCount > 0) {
-    message.success(`Đã tự động đồng bộ ${syncedCount} tác vụ được tạo/sửa khi ngoại tuyến!`);
+    message.success(i18n.t('offline.syncSuccess', { count: syncedCount }));
   }
   if (syncedCount > 0 || failed.length > 0) {
     window.dispatchEvent(new Event('offline-sync-complete'));

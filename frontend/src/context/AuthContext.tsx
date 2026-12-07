@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import api from '../services/api';
+import { changeLanguage } from '../i18n';
 import type { MyProfile } from '../services/userService';
 
 /**
@@ -41,6 +42,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const { data } = await api.get<MyProfile>('/auth/me');
       localStorage.setItem('user', JSON.stringify(data));
+      if (data.language && !localStorage.getItem('language')) {
+        changeLanguage(data.language);
+      }
       setUser(data);
       return data;
     } catch {

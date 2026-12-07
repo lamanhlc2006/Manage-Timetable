@@ -4,6 +4,7 @@ import { CalendarOutlined, ClockCircleOutlined, BellOutlined, CheckCircleOutline
 import dayjs from 'dayjs';
 import { ScheduleEvent } from '../services/scheduleService';
 import { useTranslation } from 'react-i18next';
+import { useAppLocale } from '../utils/useAppLocale';
 
 const { Text } = Typography;
 
@@ -21,6 +22,7 @@ export const UpcomingEventsModal: React.FC<UpcomingEventsModalProps> = ({
   onSelectEvent,
 }) => {
   const { t } = useTranslation();
+  const { dayjsLocale } = useAppLocale();
 
   return (
     <Modal
@@ -115,7 +117,7 @@ export const UpcomingEventsModal: React.FC<UpcomingEventsModalProps> = ({
                         <Space style={{ color: 'var(--app-text-secondary)', fontSize: '13px' }}>
                           <ClockCircleOutlined />
                           <span>
-                            {start.format('HH:mm DD/MM')} - {end.format('HH:mm')} ({start.fromNow()})
+                            {start.format('HH:mm DD/MM')} - {end.format('HH:mm')} ({start.locale(dayjsLocale).fromNow()})
                           </span>
                         </Space>
                         {item.description && (

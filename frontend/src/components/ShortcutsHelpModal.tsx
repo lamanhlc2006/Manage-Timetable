@@ -82,7 +82,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
             </tr>
             <tr style={{ borderBottom: '1px solid #f0f0f0' }}>
               <td style={{ padding: '12px 8px' }}>
-                <Tag color="warning"><kbd style={{ fontFamily: 'monospace', fontWeight: 'bold' }}>?</kbd> hoặc <kbd style={{ fontFamily: 'monospace', fontWeight: 'bold' }}>Shift + /</kbd></Tag>
+                <Tag color="warning"><kbd style={{ fontFamily: 'monospace', fontWeight: 'bold' }}>?</kbd> {t('common.or')} <kbd style={{ fontFamily: 'monospace', fontWeight: 'bold' }}>Shift + /</kbd></Tag>
               </td>
               <td style={{ padding: '12px 8px', fontWeight: 500 }}>{t('calendar.shortcutOpenHelp')}</td>
             </tr>

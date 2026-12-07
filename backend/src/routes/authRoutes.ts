@@ -5,10 +5,14 @@ import {
   getMe,
   logoutUser,
   updateProfile,
+  verifyEmail,
   changePassword,
   refreshAccessToken,
+  generateFeedToken,
+  revokeFeedToken,
 } from '../controllers/authController';
 import { protect } from '../middlewares/authMiddleware';
+import { authLimiter, loginLimiter } from '../middlewares/rateLimiter';
 
 import {
   getGoogleAuthUrl,
@@ -19,18 +23,22 @@ import {
   syncGoogleNow,
 } from '../controllers/googleAuthController';
 
-import {
-  generateFeedToken,
-  revokeFeedToken,
-} from '../controllers/authController';
 import { validate } from '../middlewares/validateMiddleware';
-import { registerSchema, loginSchema, updateProfileSchema, changePasswordSchema, toggleSyncSchema } from '../validations';
+import {
+  registerSchema,
+  loginSchema,
+  updateProfileSchema,
+  verifyEmailQuery,
+  changePasswordSchema,
+  toggleSyncSchema,
+} from '../validations';
 
 const router = Router();
 
-router.post('/register', validate(registerSchema), registerUser);
-router.post('/login', validate(loginSchema), loginUser);
-router.post('/refresh', refreshAccessToken);
+router.post('/register', authLimiter, validate(registerSchema), registerUser);
+router.post('/login', loginLimiter, validate(loginSchema), loginUser);
+router.post('/refresh', authLimiter, refreshAccessToken);
+router.get('/verify-email', authLimiter, validate({ query: verifyEmailQuery }), verifyEmail);
 router.post('/logout', logoutUser);
 router.get('/me', protect, getMe);
 router.patch('/profile', protect, validate(updateProfileSchema), updateProfile);

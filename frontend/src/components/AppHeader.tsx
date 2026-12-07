@@ -69,7 +69,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', paddingBottom: '10px', borderBottom: '1px solid var(--app-border-secondary)', marginBottom: '10px' }}>
         <Avatar style={{ backgroundColor: '#1890ff' }} icon={<UserOutlined />} size="default" />
         <div style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-          <Text strong style={{ fontSize: '14px' }} ellipsis>{user ? user.username : 'Guest'}</Text>
+          <Text strong style={{ fontSize: '14px' }} ellipsis>{user ? user.username : t('common.guest')}</Text>
           {user && (
             <Tag color={user.role === 'admin' ? 'red' : 'blue'} style={{ textTransform: 'uppercase', margin: '2px 0 0 0', width: 'fit-content', fontSize: '10px' }}>
               {user.role}
@@ -138,7 +138,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '6px' : '16px' }}>
         {!isOnline && (
           <Tag color="warning" icon={<DisconnectOutlined />} style={{ margin: 0, padding: '0 6px', fontSize: '11px' }}>
-            {isMobile ? 'Offline' : t('common.offline')}
+            {isMobile ? t('common.offlineShort') : t('common.offline')}
           </Tag>
         )}
 
@@ -199,7 +199,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <Avatar style={{ backgroundColor: '#1890ff' }} icon={<UserOutlined />} size="default" />
               <span style={{ fontWeight: 500, color: theme === 'dark' ? 'rgba(255, 255, 255, 0.85)' : '#333' }}>
-                {user ? user.username : 'Guest'}
+                {user ? user.username : t('common.guest')}
               </span>
               {user && (
                 <Tag color={user.role === 'admin' ? 'red' : 'blue'} style={{ textTransform: 'uppercase', margin: 0 }}>

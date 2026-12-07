@@ -3,7 +3,13 @@
  * Run with both TZ=UTC and TZ=Asia/Ho_Chi_Minh.
  */
 jest.mock('../src/models/Schedule', () => ({
-  Schedule: { findById: jest.fn(), create: jest.fn(), updateMany: jest.fn() },
+  Schedule: {
+    findById: jest.fn(),
+    create: jest.fn(),
+    updateMany: jest.fn(),
+    findByIdAndDelete: jest.fn(),
+    deleteMany: jest.fn(),
+  },
 }));
 jest.mock('../src/models/User', () => ({
   User: { findById: jest.fn() },
@@ -74,6 +80,8 @@ const setupMocks = (master: any) => {
   });
   (Schedule.create as jest.Mock).mockImplementation(async (data: any) => ({ _id: 'new1', ...data }));
   (Schedule.updateMany as jest.Mock).mockResolvedValue({});
+  (Schedule.findByIdAndDelete as jest.Mock).mockResolvedValue(master);
+  (Schedule.deleteMany as jest.Mock).mockResolvedValue({});
   (User.findById as jest.Mock).mockReturnValue({ select: () => Promise.resolve({ bufferMinutes: 0 }) });
   (checkScheduleConflicts as jest.Mock).mockResolvedValue([]);
 };
@@ -232,5 +240,35 @@ describe('DELETE /schedules/:id on an occurrence (PWA-02)', () => {
     const res = await request(buildDeleteApp()).delete(`/api/schedules/${virtualId(FIFTH)}?deleteMode=current`);
     expect(res.status).toBe(200);
     expect(master.recurrence.exceptions.map((d: Date) => d.toISOString())).toEqual([FIFTH.toISOString()]);
+  });
+
+  it('deleteMode=future truncates the series before that occurrence and drops later exceptions', async () => {
+    const master = makeMaster();
+    setupMocks(master);
+    const res = await request(buildDeleteApp()).delete(`/api/schedules/${virtualId(FIFTH)}?deleteMode=future`);
+    expect(res.status).toBe(200);
+    expect(master.recurrence.endDate).toBeInstanceOf(Date);
+    expect(master.recurrence.endDate.getTime()).toBeLessThan(FIFTH.getTime());
+    expect(Schedule.deleteMany).toHaveBeenCalledWith({
+      parentEvent: MASTER_ID,
+      startTime: { $gte: FIFTH },
+    });
+
+    const kept = expandRecurringEvents(
+      [master.toObject()],
+      new Date('2026-09-30T00:00:00Z'),
+      new Date('2026-10-31T00:00:00Z')
+    );
+    expect(kept).toHaveLength(4);
+    expect(kept.every((e) => new Date(e.startTime).getTime() < FIFTH.getTime())).toBe(true);
+  });
+
+  it('deleteMode=all deletes the master and any child exceptions', async () => {
+    const master = makeMaster();
+    setupMocks(master);
+    const res = await request(buildDeleteApp()).delete(`/api/schedules/${virtualId(FIFTH)}?deleteMode=all`);
+    expect(res.status).toBe(200);
+    expect(Schedule.findByIdAndDelete).toHaveBeenCalledWith(MASTER_ID);
+    expect(Schedule.deleteMany).toHaveBeenCalledWith({ parentEvent: MASTER_ID });
   });
 });

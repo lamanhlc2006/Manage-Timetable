@@ -109,15 +109,19 @@ const TemplateModal: React.FC<TemplateModalProps> = ({ open, onClose, onApplied 
 
   // Preview: group events by dayOffset
   const renderPreview = (tmpl: TemplateItem) => {
-    const dayLabels: Record<number, string> = {
-      0: 'Ngày 1 (T2)', 1: 'Ngày 2 (T3)', 2: 'Ngày 3 (T4)',
-      3: 'Ngày 4 (T5)', 4: 'Ngày 5 (T6)', 5: 'Ngày 6 (T7)', 6: 'Ngày 7 (CN)',
-    };
     const grouped: Record<number, TemplateEvent[]> = {};
     tmpl.events.forEach((ev) => {
       if (!grouped[ev.dayOffset]) grouped[ev.dayOffset] = [];
       grouped[ev.dayOffset].push(ev);
     });
+
+    const formatDayHeader = (offset: number) => {
+      if (offset >= 0 && offset <= 6) {
+        const dow = (offset + 1) % 7; // offset 0 = Monday (dow1) ... offset 6 = Sunday (dow0)
+        return t('template.dayWithWeekday', { day: offset + 1, weekday: t(`analytics.dow${dow}`) });
+      }
+      return t('template.dayNumber', { day: offset + 1 });
+    };
 
     return (
       <div style={{ maxHeight: 300, overflowY: 'auto', paddingRight: 4 }}>
@@ -126,7 +130,7 @@ const TemplateModal: React.FC<TemplateModalProps> = ({ open, onClose, onApplied 
           .map(([day, events]) => (
             <div key={day} style={{ marginBottom: 12 }}>
               <Text strong style={{ fontSize: 12, color: 'var(--app-text-tertiary)' }}>
-                {dayLabels[Number(day)] || `Ngày ${Number(day) + 1}`}
+                {formatDayHeader(Number(day))}
               </Text>
               <List
                 size="small"
@@ -175,8 +179,8 @@ const TemplateModal: React.FC<TemplateModalProps> = ({ open, onClose, onApplied 
                   onClick={() => setSelectedTemplate(tmpl)}
                   style={{
                     borderRadius: 10,
-                    border: selectedTemplate?._id === tmpl._id ? '2px solid #1890ff' : '1px solid var(--app-border-secondary)',
-                    background: selectedTemplate?._id === tmpl._id ? '#e6f7ff' : '#fff',
+                    border: selectedTemplate?._id === tmpl._id ? '2px solid var(--app-primary)' : '1px solid var(--app-border-secondary)',
+                    background: selectedTemplate?._id === tmpl._id ? 'var(--app-primary-bg)' : 'var(--app-bg-container)',
                     cursor: 'pointer',
                   }}
                 >
@@ -184,16 +188,16 @@ const TemplateModal: React.FC<TemplateModalProps> = ({ open, onClose, onApplied 
                     <div>
                       <div style={{ fontSize: 22, marginBottom: 4 }}>{tmpl.icon}</div>
                       <Text strong>{tmpl.name}</Text>
-                      {tmpl.isSystem && <Tag color="blue" style={{ marginLeft: 6, fontSize: 10 }}>Hệ thống</Tag>}
+                      {tmpl.isSystem && <Tag color="blue" style={{ marginLeft: 6, fontSize: 10 }}>{t('settings.systemTag')}</Tag>}
                       <div>
                         <Text type="secondary" style={{ fontSize: 12 }}>{tmpl.description}</Text>
                       </div>
                       <Space size={4} style={{ marginTop: 6 }}>
                         <Tag icon={<CalendarOutlined />} style={{ fontSize: 11 }}>
-                          {tmpl.events.length} sự kiện
+                          {t('template.eventCount', { count: tmpl.events.length })}
                         </Tag>
                         <Tag icon={<ClockCircleOutlined />} style={{ fontSize: 11 }}>
-                          {Math.max(...tmpl.events.map((e) => e.dayOffset)) + 1} ngày
+                          {t('template.dayCount', { count: tmpl.events.length ? Math.max(...tmpl.events.map((e) => e.dayOffset)) + 1 : 0 })}
                         </Tag>
                       </Space>
                     </div>
@@ -226,7 +230,7 @@ const TemplateModal: React.FC<TemplateModalProps> = ({ open, onClose, onApplied 
                 <Space>
                   <EyeOutlined />
                   <Text strong>{selectedTemplate.icon} {selectedTemplate.name}</Text>
-                  <Text type="secondary">— Xem trước</Text>
+                  <Text type="secondary">— {t('template.preview')}</Text>
                 </Space>
               }
             >

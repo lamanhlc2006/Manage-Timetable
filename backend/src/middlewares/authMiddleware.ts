@@ -15,60 +15,66 @@ export const isIssuedBeforePasswordChange = (iat: number | undefined, passwordCh
   !!iat && !!passwordChangedAt && iat * 1000 < new Date(passwordChangedAt).getTime() - 1000;
 
 export const protect = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
-  let token;
+  const candidates: string[] = [];
 
-  // Check if token exists in cookies
-  if (req.cookies && req.cookies.accessToken) {
-    token = req.cookies.accessToken;
+  if (req.cookies?.accessToken && typeof req.cookies.accessToken === 'string') {
+    candidates.push(req.cookies.accessToken);
   }
-  // Fallback to Authorization header
-  else if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-    token = req.headers.authorization.split(' ')[1];
+  const authHeader = req.headers.authorization;
+  if (authHeader && /^Bearer\s+/i.test(authHeader)) {
+    const bearer = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (bearer && !candidates.includes(bearer)) {
+      candidates.push(bearer);
+    }
   }
 
-  if (!token) {
+  if (candidates.length === 0) {
     res.status(401).json({ message: 'Not authorized, no token provided' });
     return;
   }
 
-  try {
-    // Verify token
-    if (!process.env.JWT_SECRET) {
-      res.status(500).json({ message: 'Server configuration error: JWT_SECRET is not set' });
-      return;
-    }
-    const decoded = jwt.verify(token, process.env.JWT_SECRET) as { id: string; iat?: number };
-
-    // Get user from token and attach to request object
-    const user = await User.findById(decoded.id).select('-password');
-    if (!user) {
-      res.status(401).json({ message: 'User not found, unauthorized' });
-      return;
-    }
-    if (user.isActive === false) {
-      res.status(403).json({ message: 'Tài khoản của bạn đã bị khóa.' });
-      return;
-    }
-    if (isIssuedBeforePasswordChange(decoded.iat, user.passwordChangedAt)) {
-      res.status(401).json({ message: 'Mật khẩu đã thay đổi, vui lòng đăng nhập lại.' });
-      return;
-    }
-
-    req.user = user;
-    next();
-  } catch (error: any) {
-    console.error('Token verification error:', error?.message || error);
-    if (error.name === 'TokenExpiredError') {
-      res.status(401).json({ message: 'Token đã hết hạn, vui lòng đăng nhập lại (Token expired)' });
-      return;
-    }
-    if (error.name === 'JsonWebTokenError') {
-      res.status(401).json({ message: 'Token không hợp lệ (Invalid token)' });
-      return;
-    }
-    res.status(401).json({ message: 'Không có quyền truy cập, xác thực thất bại (Not authorized, token failed)' });
+  if (!process.env.JWT_SECRET) {
+    res.status(500).json({ message: 'Server configuration error: JWT_SECRET is not set' });
     return;
   }
+
+  // Try cookie first, then Bearer so an expired cookie never blocks a valid Bearer header (AUTH-10)
+  let failureMessage = 'Không có quyền truy cập, xác thực thất bại (Not authorized, token failed)';
+
+  for (const token of candidates) {
+    try {
+      const decoded = jwt.verify(token, process.env.JWT_SECRET) as { id: string; iat?: number };
+
+      const user = await User.findById(decoded.id).select('-password');
+      if (!user) {
+        failureMessage = 'User not found, unauthorized';
+        continue;
+      }
+      if (user.isActive === false) {
+        res.status(403).json({ message: 'Tài khoản của bạn đã bị khóa.', code: 'ACCOUNT_LOCKED' });
+        return;
+      }
+      if (isIssuedBeforePasswordChange(decoded.iat, user.passwordChangedAt)) {
+        failureMessage = 'Mật khẩu đã thay đổi, vui lòng đăng nhập lại.';
+        continue;
+      }
+
+      req.user = user;
+      next();
+      return;
+    } catch (error: any) {
+      console.error('Token verification error:', error?.message || error);
+      if (error.name === 'TokenExpiredError') {
+        failureMessage = 'Token đã hết hạn, vui lòng đăng nhập lại (Token expired)';
+      } else if (error.name === 'JsonWebTokenError') {
+        failureMessage = 'Token không hợp lệ (Invalid token)';
+      } else {
+        failureMessage = 'Không có quyền truy cập, xác thực thất bại (Not authorized, token failed)';
+      }
+    }
+  }
+
+  res.status(401).json({ message: failureMessage });
 };
 
 // Middleware to restrict access to Admins only

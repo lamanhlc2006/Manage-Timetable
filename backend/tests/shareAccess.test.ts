@@ -4,7 +4,7 @@
  * only accepted in the body of POST /api/share/:token/access.
  */
 jest.mock('../src/models/ShareLink', () => ({
-  ShareLink: { findOne: jest.fn(), updateOne: jest.fn(), findOneAndUpdate: jest.fn() },
+  ShareLink: { findOne: jest.fn(), updateOne: jest.fn(), findOneAndUpdate: jest.fn(), findOneAndDelete: jest.fn() },
 }));
 jest.mock('../src/models/Schedule', () => ({
   Schedule: { find: jest.fn() },
@@ -15,7 +15,7 @@ import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import { ShareLink } from '../src/models/ShareLink';
 import { Schedule } from '../src/models/Schedule';
-import { getSharedCalendar, accessSharedCalendar, updateShareLink, resolveShareRange } from '../src/controllers/shareController';
+import { getSharedCalendar, accessSharedCalendar, updateShareLink, deleteShareLink, resolveShareRange } from '../src/controllers/shareController';
 
 const TOKEN = '11111111-2222-3333-4444-555555555555';
 
@@ -129,5 +129,27 @@ describe('SHR-03: range, cancelled events, enable/disable', () => {
     expect(res.body).toEqual({ _id: 'link1', isActive: false, hasPassword: true });
 
     expect((await request(patchApp).patch('/api/share/link1').send({ isActive: 'no' })).status).toBe(400);
+  });
+
+  it('blocks non-owners from updating or deleting someone else’s share link (IDOR)', async () => {
+    const ownerScopedApp = express();
+    ownerScopedApp.use(express.json());
+    ownerScopedApp.use((req: any, _res, next) => { req.user = { _id: 'stranger' }; next(); });
+    ownerScopedApp.patch('/api/share/:id', updateShareLink);
+    ownerScopedApp.delete('/api/share/:id', deleteShareLink);
+
+    (ShareLink.findOneAndUpdate as jest.Mock).mockResolvedValueOnce(null);
+    const patchRes = await request(ownerScopedApp).patch('/api/share/link1').send({ isActive: false });
+    expect(patchRes.status).toBe(404);
+    expect(ShareLink.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: 'link1', createdBy: 'stranger' },
+      { $set: { isActive: false } },
+      { new: true }
+    );
+
+    (ShareLink.findOneAndDelete as jest.Mock).mockResolvedValueOnce(null);
+    const delRes = await request(ownerScopedApp).delete('/api/share/link1');
+    expect(delRes.status).toBe(404);
+    expect(ShareLink.findOneAndDelete).toHaveBeenCalledWith({ _id: 'link1', createdBy: 'stranger' });
   });
 });

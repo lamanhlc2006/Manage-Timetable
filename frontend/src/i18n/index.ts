@@ -1,16 +1,29 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import dayjs from 'dayjs';
+import relativeTime from 'dayjs/plugin/relativeTime';
 import 'dayjs/locale/vi';
 import 'dayjs/locale/en';
 
 import viTranslation from './locales/vi.json';
 import enTranslation from './locales/en.json';
 
-const savedLanguage = typeof window !== 'undefined' ? localStorage.getItem('language') || 'vi' : 'vi';
+dayjs.extend(relativeTime);
 
-// Set dayjs locale initially
-dayjs.locale(savedLanguage === 'en' ? 'en' : 'vi');
+const savedLanguage =
+  typeof window !== 'undefined' && (localStorage.getItem('language') || '').toLowerCase().startsWith('en')
+    ? 'en'
+    : 'vi';
+
+const syncDocumentLang = (lng: 'vi' | 'en') => {
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = lng;
+  }
+};
+
+// Set dayjs locale and <html lang> initially
+dayjs.locale(savedLanguage);
+syncDocumentLang(savedLanguage);
 
 i18n
   .use(initReactI18next)
@@ -27,11 +40,13 @@ i18n
   });
 
 export const changeLanguage = (lng: 'vi' | 'en') => {
-  i18n.changeLanguage(lng);
+  const normalized = lng === 'en' ? 'en' : 'vi';
+  i18n.changeLanguage(normalized);
   if (typeof window !== 'undefined') {
-    localStorage.setItem('language', lng);
+    localStorage.setItem('language', normalized);
   }
-  dayjs.locale(lng === 'en' ? 'en' : 'vi');
+  dayjs.locale(normalized);
+  syncDocumentLang(normalized);
 };
 
 export default i18n;

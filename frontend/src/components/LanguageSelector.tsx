@@ -3,6 +3,7 @@ import { Select, Segmented } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { changeLanguage } from '../i18n';
 import { updateProfile } from '../services/userService';
+import { normalizeAppLocale } from '../utils/useAppLocale';
 
 interface LanguageSelectorProps {
   type?: 'select' | 'segmented';
@@ -16,7 +17,7 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
   style,
 }) => {
   const { i18n } = useTranslation();
-  const currentLang = i18n.language || 'vi';
+  const currentLang = normalizeAppLocale(i18n.language);
 
   const handleChange = (val: string) => {
     changeLanguage(val as 'vi' | 'en');
@@ -32,7 +33,7 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
     return (
       <Segmented
         size={size}
-        value={currentLang.startsWith('en') ? 'en' : 'vi'}
+        value={currentLang}
         onChange={(val) => handleChange(val as string)}
         options={[
           { label: '🇻🇳 VN', value: 'vi' },
@@ -46,7 +47,7 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
   return (
     <Select
       size={size}
-      value={currentLang.startsWith('en') ? 'en' : 'vi'}
+      value={currentLang}
       onChange={handleChange}
       style={{ width: 110, ...style }}
       options={[

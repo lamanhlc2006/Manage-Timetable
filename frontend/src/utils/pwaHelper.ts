@@ -33,7 +33,7 @@ export const registerServiceWorker = () => {
 
 export const requestNotificationPermission = async (): Promise<NotificationPermission> => {
   if (!('Notification' in window)) {
-    console.warn('Trình duyệt không hỗ trợ Web Push Notification');
+    console.warn('Browser does not support Web Push Notification');
     return 'denied';
   }
 

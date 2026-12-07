@@ -90,7 +90,7 @@ export const UserManagement: React.FC = () => {
       setTotal(data.total);
     } catch (err: any) {
       console.error(err);
-      message.error(err.response?.data?.message || 'Không thể tải danh sách người dùng.');
+      message.error(err.response?.data?.message || t('userMgmt.loadError'));
     } finally {
       setLoading(false);
     }
@@ -106,12 +106,12 @@ export const UserManagement: React.FC = () => {
     try {
       setLoading(true);
       const updatedUser = await updateUserRole(record._id, newRole);
-      message.success(`Đã cập nhật quyền của ${updatedUser.username} thành ${updatedUser.role.toUpperCase()}!`);
+      message.success(t('userMgmt.roleUpdated', { username: updatedUser.username, role: updatedUser.role.toUpperCase() }));
       // Update local state
       setUsers((prev) => prev.map((u) => (u._id === record._id ? updatedUser : u)));
     } catch (err: any) {
       console.error(err);
-      message.error(err.response?.data?.message || err.message || 'Lỗi phân quyền người dùng.');
+      message.error(err.response?.data?.message || err.message || t('userMgmt.roleUpdateError'));
     } finally {
       setLoading(false);
     }
@@ -124,15 +124,15 @@ export const UserManagement: React.FC = () => {
       setLoading(true);
       const updatedUser = await toggleUserStatus(record._id, newStatus);
       if (updatedUser.isActive) {
-        message.success(`Mở khóa tài khoản ${updatedUser.username} thành công!`);
+        message.success(t('userMgmt.unlockedSuccess', { username: updatedUser.username }));
       } else {
-        message.warning(`Đã khóa tài khoản ${updatedUser.username}!`);
+        message.warning(t('userMgmt.lockedSuccess', { username: updatedUser.username }));
       }
       // Update local state
       setUsers((prev) => prev.map((u) => (u._id === record._id ? updatedUser : u)));
     } catch (err: any) {
       console.error(err);
-      message.error(err.response?.data?.message || err.message || 'Lỗi cập nhật trạng thái người dùng.');
+      message.error(err.response?.data?.message || err.message || t('userMgmt.statusUpdateError'));
     } finally {
       setLoading(false);
     }
@@ -145,12 +145,12 @@ export const UserManagement: React.FC = () => {
       const res = await resetPassword(record._id);
       // The temporary password is random and shown only once — keep it on screen until dismissed
       Modal.success({
-        title: `Đã đặt lại mật khẩu cho ${record.username}`,
+        title: t('userMgmt.resetSuccessTitle', { username: record.username }),
         content: res.message,
       });
     } catch (err: any) {
       console.error(err);
-      message.error(err.response?.data?.message || err.message || 'Lỗi đặt lại mật khẩu.');
+      message.error(err.response?.data?.message || err.message || t('userMgmt.resetError'));
     } finally {
       setLoading(false);
     }
@@ -181,7 +181,7 @@ export const UserManagement: React.FC = () => {
           </div>
           <span style={{ fontWeight: 500 }}>{text}</span>
           {record._id === currentUserId && (
-            <Tag color="cyan" style={{ marginLeft: 4 }}>You</Tag>
+            <Tag color="cyan" style={{ marginLeft: 4 }}>{t('userMgmt.youTag')}</Tag>
           )}
         </Space>
       ),
@@ -210,7 +210,7 @@ export const UserManagement: React.FC = () => {
           status={isActive ? 'success' : 'error'}
           text={
             <span style={{ fontWeight: 500, color: isActive ? '#52c41a' : '#f5222d' }}>
-              {isActive ? 'Active' : 'Locked'}
+              {isActive ? t('userMgmt.statusActive') : t('userMgmt.statusLocked')}
             </span>
           }
         />
@@ -247,13 +247,13 @@ export const UserManagement: React.FC = () => {
         return (
           <Space size="middle">
             <Popconfirm
-              title={`Bạn có chắc muốn ${record.role === 'admin' ? 'hạ quyền' : 'cấp quyền Admin'} cho người dùng này?`}
+              title={record.role === 'admin' ? t('userMgmt.confirmDemote') : t('userMgmt.confirmPromote')}
               onConfirm={() => handleChangeRole(record)}
               disabled={isSelf}
-              okText="Đồng ý"
-              cancelText="Hủy"
+              okText={t('common.confirm')}
+              cancelText={t('common.cancel')}
             >
-              <Tooltip title={isSelf ? 'Không thể tự thay đổi vai trò của bản thân' : ''}>
+              <Tooltip title={isSelf ? t('userMgmt.cannotChangeSelfRole') : ''}>
                 <Button
                   size="small"
                   type="text"
@@ -264,20 +264,20 @@ export const UserManagement: React.FC = () => {
                   }}
                   disabled={isSelf}
                 >
-                  {record.role === 'admin' ? 'Hạ quyền User' : 'Cấp quyền Admin'}
+                  {record.role === 'admin' ? t('userMgmt.demoteToUser') : t('userMgmt.promoteToAdmin')}
                 </Button>
               </Tooltip>
             </Popconfirm>
 
             <Popconfirm
-              title={`Bạn có chắc chắn muốn ${record.isActive ? 'Khóa' : 'Mở khóa'} tài khoản này không?`}
+              title={record.isActive ? t('userMgmt.confirmLock') : t('userMgmt.confirmUnlock')}
               onConfirm={() => handleToggleStatus(record)}
               disabled={isSelf}
-              okText="Đồng ý"
-              cancelText="Hủy"
+              okText={t('common.confirm')}
+              cancelText={t('common.cancel')}
               okButtonProps={{ danger: record.isActive }}
             >
-              <Tooltip title={isSelf ? 'Không thể tự khóa tài khoản của bản thân' : ''}>
+              <Tooltip title={isSelf ? t('userMgmt.cannotLockSelf') : ''}>
                 <Button
                   size="small"
                   danger={record.isActive}
@@ -289,20 +289,20 @@ export const UserManagement: React.FC = () => {
                   }}
                   disabled={isSelf}
                 >
-                  {record.isActive ? 'Khóa tài khoản' : 'Mở khóa'}
+                  {record.isActive ? t('userMgmt.lockAccount') : t('userMgmt.unlockAccount')}
                 </Button>
               </Tooltip>
             </Popconfirm>
 
             <Popconfirm
-              title={`Đặt lại mật khẩu cho ${record.username}? Hệ thống sẽ tạo mật khẩu tạm thời ngẫu nhiên.`}
+              title={t('userMgmt.confirmResetRandom', { username: record.username })}
               onConfirm={() => handleResetPassword(record)}
               disabled={isSelf}
-              okText="Đồng ý"
-              cancelText="Hủy"
+              okText={t('common.confirm')}
+              cancelText={t('common.cancel')}
               okButtonProps={{ danger: true }}
             >
-              <Tooltip title={isSelf ? 'Không thể tự reset mật khẩu của bản thân' : ''}>
+              <Tooltip title={isSelf ? t('userMgmt.cannotResetSelfPassword') : ''}>
                 <Button
                   size="small"
                   type="text"
@@ -313,7 +313,7 @@ export const UserManagement: React.FC = () => {
                   }}
                   disabled={isSelf}
                 >
-                  Reset mật khẩu
+                  {t('userMgmt.resetPassword')}
                 </Button>
               </Tooltip>
             </Popconfirm>
@@ -328,10 +328,10 @@ export const UserManagement: React.FC = () => {
       <div style={{ marginBottom: '24px' }}>
         <h2 style={{ margin: 0, fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px' }}>
           <UserOutlined style={{ color: '#1890ff' }} />
-          Quản lý tài khoản người dùng
+          {t('userMgmt.title')}
         </h2>
         <p style={{ margin: 0, color: '#8c8c8c' }}>
-          Xem danh sách tài khoản, thay đổi quyền quản trị và thực hiện khóa/mở khóa tài khoản thành viên.
+          {t('userMgmt.subtitle')}
         </p>
       </div>
 
@@ -344,7 +344,7 @@ export const UserManagement: React.FC = () => {
       >
         <div style={{ marginBottom: '16px' }}>
           <Input
-            placeholder="Tìm kiếm theo tên người dùng hoặc email..."
+            placeholder={t('userMgmt.searchPlaceholder')}
             value={search}
             onChange={handleSearchChange}
             prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
@@ -364,7 +364,7 @@ export const UserManagement: React.FC = () => {
             pageSize: pageSize,
             total: total,
             onChange: (p) => setPage(p),
-            showTotal: (totalCount) => `Tổng cộng ${totalCount} người dùng`,
+            showTotal: (totalCount) => t('userMgmt.userCount', { count: totalCount }),
           }}
         />
       </Card>
