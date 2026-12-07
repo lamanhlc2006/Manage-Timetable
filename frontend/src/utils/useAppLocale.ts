@@ -39,9 +39,15 @@ export const useAppLocale = (): AppLocaleState => {
   if (dayjs.locale() !== locale) {
     dayjs.locale(locale);
   }
+  if (typeof document !== 'undefined' && document.documentElement.lang !== locale) {
+    document.documentElement.lang = locale;
+  }
 
   useEffect(() => {
     dayjs.locale(locale);
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = locale;
+    }
   }, [locale]);
 
   return {

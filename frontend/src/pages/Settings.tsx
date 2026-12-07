@@ -26,6 +26,7 @@ import {
 import { Switch, Select } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { IconPicker } from '../components/IconPicker';
+import { copyToClipboard } from '../utils/clipboard';
 
 /** IANA zones the browser knows, with a short fallback list for older browsers. */
 const timezoneOptions: string[] = (() => {
@@ -950,9 +951,13 @@ export const Settings: React.FC = () => {
                   <Button
                     icon={<CopyOutlined />}
                     style={{ borderRadius: '0 6px 6px 0' }}
-                    onClick={() => {
-                      navigator.clipboard.writeText(`${window.location.origin}/api/schedules/feed/${calendarFeedToken}`);
-                      message.success(t('settings.feedCopied', 'Đã sao chép link!'));
+                    onClick={async () => {
+                      const ok = await copyToClipboard(`${window.location.origin}/api/schedules/feed/${calendarFeedToken}`);
+                      if (ok) {
+                        message.success(t('settings.feedCopied'));
+                      } else {
+                        message.error(t('common.copyFailed'));
+                      }
                     }}
                   >
                     {t('settings.copyButton')}

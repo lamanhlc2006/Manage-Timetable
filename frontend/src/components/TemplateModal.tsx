@@ -179,8 +179,8 @@ const TemplateModal: React.FC<TemplateModalProps> = ({ open, onClose, onApplied 
                   onClick={() => setSelectedTemplate(tmpl)}
                   style={{
                     borderRadius: 10,
-                    border: selectedTemplate?._id === tmpl._id ? '2px solid #1890ff' : '1px solid var(--app-border-secondary)',
-                    background: selectedTemplate?._id === tmpl._id ? '#e6f7ff' : '#fff',
+                    border: selectedTemplate?._id === tmpl._id ? '2px solid var(--app-primary)' : '1px solid var(--app-border-secondary)',
+                    background: selectedTemplate?._id === tmpl._id ? 'var(--app-primary-bg)' : 'var(--app-bg-container)',
                     cursor: 'pointer',
                   }}
                 >

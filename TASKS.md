@@ -14,7 +14,7 @@ Ký hiệu: `[ ]` chưa làm · `[x]` đã commit trên máy · `[~]` làm một
 - [x] **T02** · 12 · `OPS-03` — bổ sung phần test còn thiếu ghi trong tài liệu.
 - [x] **T03** · 01 · `AUTH-09`, `AUTH-10`, `AUTH-11`, `AUTH-12` — profile, ưu tiên cookie/Bearer, rate limit, 403 tài khoản khoá.
 - [x] **T04** · 01/04/06/07 · `USR-01`, `CAT-05`, `SHR-05`, `INT-09` — chuỗi hardcode còn sót, bảng user cuộn ngang, bỏ `alert()`.
-- [ ] **T05** · 08/09/10 · `TPL-06`, `ANL-06`, `SET-04`, `I18N-05`, `I18N-06` — chuỗi hardcode + màu nền cố định (dark mode), `lang` của trang, key thừa/chưa dịch.
+- [x] **T05** · 08/09/10 · `TPL-06`, `ANL-06`, `SET-04`, `I18N-05`, `I18N-06` — chuỗi hardcode + màu nền cố định (dark mode), `lang` của trang, key thừa/chưa dịch.
 
 ## Đợt 2 — xong thì dừng, chờ Claude review
 

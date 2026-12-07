@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { createShareLink, getMyShareLinks, deleteShareLink, updateShareLink, ShareLinkItem } from '../services/shareService';
 import dayjs from 'dayjs';
 import { useAppLocale } from '../utils/useAppLocale';
+import { copyToClipboard } from '../utils/clipboard';
 
 interface ShareCalendarModalProps {
   open: boolean;
@@ -89,10 +90,14 @@ const ShareCalendarModal: React.FC<ShareCalendarModalProps> = ({ open, onClose }
     }
   };
 
-  const copyLink = (token: string) => {
+  const copyLink = async (token: string) => {
     const url = `${window.location.origin}/shared/${token}`;
-    navigator.clipboard.writeText(url);
-    message.success(t('share.copied', 'Đã sao chép link!'));
+    const ok = await copyToClipboard(url);
+    if (ok) {
+      message.success(t('share.copied'));
+    } else {
+      message.error(t('common.copyFailed'));
+    }
   };
 
   const columns = [

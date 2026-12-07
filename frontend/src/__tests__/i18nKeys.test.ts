@@ -29,6 +29,15 @@ const usedKeys = () => {
   return [...keys].sort();
 };
 
+const referencedStringKeys = () => {
+  const keys = new Set<string>();
+  const pattern = /['"]([a-zA-Z0-9_]+\.[a-zA-Z0-9_.]+)['"]/g;
+  for (const file of sourceFiles(SRC)) {
+    for (const m of readFileSync(file, 'utf-8').matchAll(pattern)) keys.add(m[1]);
+  }
+  return keys;
+};
+
 const flattenKeys = (obj: Record<string, any>, prefix = ''): string[] =>
   Object.entries(obj).flatMap(([k, v]) => {
     const key = prefix ? `${prefix}.${k}` : k;
@@ -64,6 +73,20 @@ describe('i18n keys (I18N-01, I18N-02)', () => {
 
   it('vi.json and en.json have identical key sets', () => {
     expect(flattenKeys(vi).sort()).toEqual(flattenKeys(en).sort());
+  });
+
+  it('has no unused locale keys (I18N-06)', () => {
+    const known = new Set([...referencedStringKeys(), ...DYNAMIC_KEYS]);
+    expect(flattenKeys(vi).filter((k) => !known.has(k))).toEqual([]);
+  });
+
+  it('only keeps intentional universal terms identical between vi and en (I18N-06)', () => {
+    const getVal = (dict: Record<string, any>, key: string) =>
+      key.split('.').reduce((node, part) => node?.[part], dict);
+    const same = flattenKeys(vi)
+      .filter((k) => getVal(vi, k) === getVal(en, k))
+      .sort();
+    expect(same).toEqual(['calendar.timeline', 'calendar.timelineView', 'userMgmt.columnEmail']);
   });
 
   it('does not use the t(key) || fallback anti-pattern (I18N-02)', () => {

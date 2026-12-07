@@ -15,8 +15,15 @@ const savedLanguage =
     ? 'en'
     : 'vi';
 
-// Set dayjs locale initially
+const syncDocumentLang = (lng: 'vi' | 'en') => {
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = lng;
+  }
+};
+
+// Set dayjs locale and <html lang> initially
 dayjs.locale(savedLanguage);
+syncDocumentLang(savedLanguage);
 
 i18n
   .use(initReactI18next)
@@ -39,6 +46,7 @@ export const changeLanguage = (lng: 'vi' | 'en') => {
     localStorage.setItem('language', normalized);
   }
   dayjs.locale(normalized);
+  syncDocumentLang(normalized);
 };
 
 export default i18n;
