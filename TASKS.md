@@ -32,6 +32,17 @@ Ký hiệu: `[ ]` chưa làm · `[x]` đã commit trên máy · `[~]` làm một
 - [ ] **T14** · 11 · `PWA-09`, `PWA-10` — dead code offlineMode, icon PNG / manifest.
 - [ ] **T15** · 12 · `OPS-04`, `OPS-05`, `OPS-13`, `OPS-14`, `OPS-17`, `OPS-18` — eslint, plugin-react, CORS 500, helmet/404/logging, index, dọn dependency.
 
-## Sau đợt 3
+## Đợt 4 — App điện thoại + dữ liệu dùng chung PC/điện thoại — xong thì dừng, chờ Claude review
+
+Hướng đã chọn: 1 server (backend + frontend cùng domain) + MongoDB Atlas; điện thoại dùng PWA (cài lên màn hình chính), Android có thể đóng gói thêm bằng Capacitor.
+Việc tạo tài khoản Atlas / hosting do người dùng tự làm, agent chỉ chuẩn bị code + hướng dẫn.
+
+- [ ] **T16** · Chuẩn bị deploy cùng origin — backend phục vụ luôn `frontend/dist` (cookie httpOnly chạy được trên điện thoại, không cần CORS), `app.set('trust proxy', 1)`, cookie `secure` + `sameSite` đúng khi production, script build/start gộp ở root, `.env.example` đủ biến, mục "Triển khai" trong `README.md` (Atlas + hosting, chuyển dữ liệu bằng `mongodump`/`mongorestore`).
+- [ ] **T17** · Nhắc lịch khi server ngủ — thêm endpoint `POST /api/cron/reminders` bảo vệ bằng secret header (`CRON_SECRET`) chạy đúng logic `reminderCron`; cron nội bộ bật/tắt bằng env. Có test.
+- [ ] **T18** · PWA trên điện thoại — icon PNG 192/512 + maskable + `apple-touch-icon`, bỏ khoá `portrait`, meta iOS (`apple-mobile-web-app-*`), nút/hướng dẫn "Cài ứng dụng" (Android `beforeinstallprompt`, iOS hướng dẫn Share → Thêm vào MH chính). Phần trùng `PWA-10` (T14) đã làm thì bỏ qua.
+- [ ] **T19** · Giao diện mobile — rà các màn chính ở 375 px (lịch, form sự kiện, chi tiết, cài đặt, nhóm, thống kê): không tràn ngang, nút đủ lớn, safe-area, điều hướng dưới cho mobile. Phần trùng `CAL-11` (T07) đã làm thì bỏ qua.
+- [ ] **T20** · (Tuỳ chọn) App Android bằng Capacitor — thư mục `mobile/`, `server.url` trỏ domain đã deploy (giữ cookie cùng origin), hướng dẫn build APK cài tay trong `README.md`. Chỉ làm khi đã có domain thật.
+
+## Sau đợt 4
 
 Sprint 4 (thời khoá biểu học tập, template builder, Google sync 2 chiều…) — chỉ làm khi người dùng thêm task mới vào đây.
