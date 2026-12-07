@@ -128,8 +128,16 @@ api.interceptors.response.use(
         await refreshAccessToken();
         return api(originalRequest);
       } catch (refreshErr) {
+        if ((refreshErr as any)?.response?.status === 403 && (refreshErr as any)?.response?.data?.code === 'ACCOUNT_LOCKED') {
+          message.error(i18n.t('auth.accountLocked'));
+        }
         clearAuthAndRedirect();
         return Promise.reject(refreshErr);
+      }
+    } else if (error.response && error.response.status === 403 && error.response.data?.code === 'ACCOUNT_LOCKED') {
+      if (!originalRequest?.url?.includes('/auth/login')) {
+        message.error(i18n.t('auth.accountLocked'));
+        clearAuthAndRedirect();
       }
     } else if (error.response && error.response.status === 429) {
       message.warning(error.response.data?.message || i18n.t('common.rateLimited'));

@@ -137,3 +137,57 @@ export const sendReminderEmail = async (
     return false;
   }
 };
+
+const VERIFY_EMAIL_TEXT = {
+  vi: {
+    subject: 'Xác minh thay đổi địa chỉ email — Manage Timetable',
+    heading: 'Xác minh địa chỉ email mới',
+    body: 'Bạn vừa yêu cầu đổi địa chỉ email tài khoản sang địa chỉ này. Nhấn vào nút bên dưới để hoàn tất (liên kết có hiệu lực trong 24 giờ):',
+    cta: 'Xác minh email',
+    ignore: 'Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email này.',
+  },
+  en: {
+    subject: 'Verify your new email address — Manage Timetable',
+    heading: 'Verify your new email address',
+    body: 'You requested to change your account email to this address. Click the button below to confirm (valid for 24 hours):',
+    cta: 'Verify email',
+    ignore: 'If you did not request this change, you can safely ignore this email.',
+  },
+};
+
+/** Sends an email-change verification link (AUTH-09). */
+export const sendEmailVerification = async (
+  to: string,
+  verifyUrl: string,
+  lang: 'vi' | 'en' = 'vi'
+): Promise<boolean> => {
+  const transport = getTransporter();
+  if (!transport) return false;
+
+  const T = VERIFY_EMAIL_TEXT[lang] || VERIFY_EMAIL_TEXT.vi;
+  const from = process.env.SMTP_FROM || process.env.SMTP_USER;
+  const safeUrl = escapeHtml(verifyUrl);
+
+  const html = `<!DOCTYPE html>
+<html><body style="font-family:sans-serif;background:#f5f5f5;padding:24px;">
+  <div style="max-width:520px;margin:0 auto;background:#fff;border-radius:12px;padding:24px;">
+    <h2 style="margin-top:0;color:#1f2937;">${T.heading}</h2>
+    <p style="color:#4b5563;">${T.body}</p>
+    <p style="margin:24px 0;"><a href="${safeUrl}" style="background:#1890ff;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;display:inline-block;">${T.cta}</a></p>
+    <p style="color:#8c8c8c;font-size:12px;">${T.ignore}</p>
+  </div>
+</body></html>`;
+
+  try {
+    await transport.sendMail({
+      from: `"Manage Timetable" <${from}>`,
+      to,
+      subject: T.subject,
+      html,
+    });
+    return true;
+  } catch (error) {
+    console.error('📧 Failed to send verification email:', error);
+    return false;
+  }
+};

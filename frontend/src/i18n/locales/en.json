@@ -87,7 +87,8 @@
     "demoQuickLogin": "Or Quick Demo Login",
     "demoAdmin": "Admin Role (Create/Edit)",
     "demoUser": "User Role (View)",
-    "notLoggedIn": "Not signed in"
+    "notLoggedIn": "Not signed in",
+    "accountLocked": "Your account has been locked. Please contact an administrator."
   },
   "calendar": {
     "title": "Timetable / Schedule",
@@ -485,7 +486,9 @@
     "googleDisconnectError": "Error disconnecting Google Calendar",
     "googleSyncSuccess": "Google Calendar synced successfully!",
     "googleSyncError": "Error syncing Google Calendar",
-    "offlineChangePasswordSuccess": "Password changed successfully (Offline Mode)"
+    "offlineChangePasswordSuccess": "Password changed successfully (Offline Mode)",
+    "emailVerificationSent": "Verification email sent to {{email}}. Please check your inbox to confirm your new email.",
+    "pendingEmailNotice": "Pending email verification: {{email}}"
   },
   "userMgmt": {
     "title": "User Management (Admin)",

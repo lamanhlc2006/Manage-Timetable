@@ -12,6 +12,8 @@ export interface UserDetail {
   bufferMinutes?: number;
   emailNotifications?: boolean;
   notificationEmail?: string;
+  pendingEmail?: string;
+  emailVerificationSent?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -154,6 +156,7 @@ export interface MyProfile {
   timezone: string;
   hasCustomTimezone?: boolean;
   language?: 'vi' | 'en';
+  pendingEmail?: string;
 }
 
 /** Current user's full profile (login response doesn't carry the settings fields). */
@@ -206,6 +209,10 @@ export const updateProfile = async (data: UpdateProfileInput): Promise<UserDetai
     // Keep the cached profile in step with the server (AUTH-08)
     const user = { ...JSON.parse(userString), ...response.data };
     delete user.token;
+    delete user.emailVerificationSent;
+    if (!response.data.pendingEmail) {
+      delete user.pendingEmail;
+    }
     localStorage.setItem('user', JSON.stringify(user));
     window.dispatchEvent(new CustomEvent('auth:profile-updated', { detail: user }));
   }

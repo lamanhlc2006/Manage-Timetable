@@ -48,7 +48,9 @@ export const Login: React.FC = () => {
     } catch (error: any) {
       console.error('Quick login failed:', error);
       let msg = t('auth.backendMongoError');
-      if (error.response?.status === 401 || error.response?.status === 400) {
+      if (error.response?.data?.code === 'ACCOUNT_LOCKED') {
+        msg = t('auth.accountLocked');
+      } else if (error.response?.status === 401 || error.response?.status === 400) {
         msg = t('auth.demoNotSeeded');
       } else if (error.response?.data?.message) {
         msg = error.response.data.message;
@@ -76,7 +78,9 @@ export const Login: React.FC = () => {
     } catch (error: any) {
       console.error(error);
       let msg = t('auth.loginFailed');
-      if (error.response?.data?.message) {
+      if (error.response?.data?.code === 'ACCOUNT_LOCKED') {
+        msg = t('auth.accountLocked');
+      } else if (error.response?.data?.message) {
         msg = error.response.data.message;
       } else if (!error.response) {
         msg = t('auth.backendConnectionError');

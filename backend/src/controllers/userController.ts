@@ -35,7 +35,7 @@ export const getUsers = async (req: AuthRequest, res: Response): Promise<void> =
     const total = await User.countDocuments(query);
     const users = await User.find(query)
       // Never expose secrets in the admin list (AUTH-02)
-      .select('-password -googleTokens -calendarFeedToken')
+      .select('-password -googleTokens -calendarFeedToken -emailVerificationToken')
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit);

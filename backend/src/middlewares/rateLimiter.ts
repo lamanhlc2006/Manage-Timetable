@@ -1,8 +1,8 @@
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 
 /**
- * Rate limiter for Auth endpoints (/api/auth/*)
- * Max 10 requests per 1 minute
+ * Rate limiter for public auth endpoints (/register, /refresh, /verify-email)
+ * Max 60 requests per 1 minute per IP
  */
 export const authLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
@@ -11,6 +11,30 @@ export const authLimiter = rateLimit({
   legacyHeaders: false,
   message: {
     message: 'Quá nhiều yêu cầu xác thực. Vui lòng thử lại sau 1 phút.',
+  },
+});
+
+/**
+ * Stricter rate limiter for login attempts (AUTH-11).
+ * Max 10 failed attempts per minute keyed by normalized IP + identifier.
+ */
+export const loginLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    const ip = ipKeyGenerator(req.ip || '');
+    const identifier = typeof req.body?.email === 'string'
+      ? req.body.email.trim().toLowerCase()
+      : typeof req.body?.username === 'string'
+        ? req.body.username.trim().toLowerCase()
+        : '';
+    return `${ip}:${identifier}`;
+  },
+  message: {
+    message: 'Quá nhiều lần đăng nhập thất bại. Vui lòng thử lại sau 1 phút.',
   },
 });
 

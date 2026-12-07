@@ -12,10 +12,12 @@ import {
   markRotated,
   isWithinRotationGrace,
   revokeAllSessions,
+  hashToken,
 } from '../utils/refreshTokens';
 import { disconnectUserSockets } from '../config/socket';
 import { IUser } from '../types';
 import { getUserTimezone } from '../utils/timezone';
+import { isEmailConfigured, sendEmailVerification } from '../services/emailService';
 
 const getJwtSecret = (): string => {
   if (!process.env.JWT_SECRET) throw new Error('FATAL: JWT_SECRET environment variable is not configured');
@@ -38,6 +40,7 @@ const publicProfile = (user: IUser) => ({
   timezone: getUserTimezone(user),
   language: user.language || 'vi',
   hasCustomTimezone: !!user.timezone,
+  ...(user.pendingEmail ? { pendingEmail: user.pendingEmail } : {}),
 });
 
 // Helper function to generate Access Token (15 minutes expiration)
@@ -168,7 +171,10 @@ export const loginUser = async (req: Request, res: Response): Promise<void> => {
     // Validate password and generate token
     if (user && (await user.matchPassword(password))) {
       if (user.isActive === false) {
-        res.status(403).json({ message: 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.' });
+        res.status(403).json({
+          message: 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.',
+          code: 'ACCOUNT_LOCKED',
+        });
         return;
       }
 
@@ -226,8 +232,12 @@ export const refreshAccessToken = async (req: Request, res: Response): Promise<v
     // of treating it as theft and logging out every session (AUTH-03).
     if (existingToken.isRevoked && (await isWithinRotationGrace(existingToken))) {
       const graceUser = await User.findById(decoded.id);
-      if (!graceUser || graceUser.isActive === false) {
+      if (!graceUser) {
         res.status(401).json({ message: 'User unauthorized or account suspended' });
+        return;
+      }
+      if (graceUser.isActive === false) {
+        res.status(403).json({ message: 'Tài khoản của bạn đã bị khóa.', code: 'ACCOUNT_LOCKED' });
         return;
       }
       const accessToken = generateAccessToken(graceUser._id.toString());
@@ -250,8 +260,12 @@ export const refreshAccessToken = async (req: Request, res: Response): Promise<v
     }
 
     const user = await User.findById(decoded.id);
-    if (!user || user.isActive === false) {
+    if (!user) {
       res.status(401).json({ message: 'User unauthorized or account suspended' });
+      return;
+    }
+    if (user.isActive === false) {
+      res.status(403).json({ message: 'Tài khoản của bạn đã bị khóa.', code: 'ACCOUNT_LOCKED' });
       return;
     }
 
@@ -346,13 +360,15 @@ export const updateProfile = async (req: AuthRequest, res: Response): Promise<vo
     }
 
     // Check if new username or email is already taken by someone else
-    if (cleanUsername !== user.username || cleanEmail !== user.email) {
+    const emailChanged = email !== undefined && cleanEmail !== user.email;
+    if (cleanUsername !== user.username || emailChanged) {
       const existingUser = await User.findOne({
         _id: { $ne: user._id },
         $or: [
           { username: cleanUsername },
-          { email: cleanEmail }
-        ]
+          { email: cleanEmail },
+          ...(emailChanged ? [{ pendingEmail: cleanEmail }] : []),
+        ],
       });
 
       if (existingUser) {
@@ -361,8 +377,38 @@ export const updateProfile = async (req: AuthRequest, res: Response): Promise<vo
       }
     }
 
+    let emailVerificationSent = false;
+    if (emailChanged) {
+      if (isEmailConfigured()) {
+        const rawToken = crypto.randomBytes(32).toString('hex');
+        const baseUrl = `${req.protocol}://${req.get('host') || 'localhost:5000'}`;
+        const verifyUrl = `${baseUrl}/api/auth/verify-email?token=${encodeURIComponent(rawToken)}`;
+        const sent = await sendEmailVerification(
+          cleanEmail,
+          verifyUrl,
+          user.language === 'en' ? 'en' : 'vi'
+        );
+        if (!sent) {
+          res.status(502).json({ message: 'Không thể gửi email xác minh. Vui lòng thử lại sau.' });
+          return;
+        }
+        user.pendingEmail = cleanEmail;
+        user.emailVerificationToken = hashToken(rawToken);
+        user.emailVerificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        emailVerificationSent = true;
+      } else {
+        user.email = cleanEmail;
+        user.pendingEmail = undefined;
+        user.emailVerificationToken = undefined;
+        user.emailVerificationExpires = undefined;
+      }
+    } else if (email !== undefined && cleanEmail === user.email) {
+      user.pendingEmail = undefined;
+      user.emailVerificationToken = undefined;
+      user.emailVerificationExpires = undefined;
+    }
+
     user.username = cleanUsername;
-    user.email = cleanEmail;
 
     // Update buffer minutes if provided
     if (bufferMinutes !== undefined) {
@@ -387,9 +433,60 @@ export const updateProfile = async (req: AuthRequest, res: Response): Promise<vo
 
     await user.save();
 
-    res.json(publicProfile(user));
+    res.json({
+      ...publicProfile(user),
+      ...(emailVerificationSent ? { emailVerificationSent: true } : {}),
+    });
   } catch (error: any) {
     handleControllerError(res, error, 'Update profile error');
+  }
+};
+
+/**
+ * @desc    Confirm pending email address change via verification token
+ * @route   GET /api/auth/verify-email?token=...
+ * @access  Public
+ */
+export const verifyEmail = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const rawToken = String(req.query.token || '').trim();
+    if (!rawToken) {
+      res.status(400).json({ message: 'Token xác minh không hợp lệ.' });
+      return;
+    }
+
+    const user = await User.findOne({
+      emailVerificationToken: hashToken(rawToken),
+      emailVerificationExpires: { $gt: new Date() },
+    });
+
+    if (!user || !user.pendingEmail) {
+      res.status(400).json({ message: 'Liên kết xác minh email không hợp lệ hoặc đã hết hạn.' });
+      return;
+    }
+
+    const duplicate = await User.findOne({
+      _id: { $ne: user._id },
+      email: user.pendingEmail,
+    });
+    if (duplicate) {
+      user.pendingEmail = undefined;
+      user.emailVerificationToken = undefined;
+      user.emailVerificationExpires = undefined;
+      await user.save();
+      res.status(409).json({ message: 'Email này đã được sử dụng bởi tài khoản khác.' });
+      return;
+    }
+
+    user.email = user.pendingEmail;
+    user.pendingEmail = undefined;
+    user.emailVerificationToken = undefined;
+    user.emailVerificationExpires = undefined;
+    await user.save();
+
+    res.json({ message: 'Xác minh email thành công.', email: user.email });
+  } catch (error: any) {
+    handleControllerError(res, error, 'Verify email error');
   }
 };
 

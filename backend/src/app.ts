@@ -14,7 +14,7 @@ import shareRoutes from './routes/shareRoutes';
 import analyticsRoutes from './routes/analyticsRoutes';
 import templateRoutes from './routes/templateRoutes';
 import groupRoutes from './routes/groupRoutes';
-import { authLimiter, scheduleLimiter } from './middlewares/rateLimiter';
+import { scheduleLimiter } from './middlewares/rateLimiter';
 import { globalErrorHandler } from './middlewares/errorHandler';
 
 /**
@@ -60,8 +60,8 @@ export const createApp = () => {
     next();
   });
 
-  // Routes
-  app.use('/api/auth', authLimiter, authRoutes);
+  // Routes (auth rate limiters are mounted per-endpoint in authRoutes so /me is unaffected)
+  app.use('/api/auth', authRoutes);
   app.use('/api/schedules', scheduleLimiter, scheduleRoutes);
   app.use('/api/users', userRoutes);
   app.use('/api/notifications', notificationRoutes);

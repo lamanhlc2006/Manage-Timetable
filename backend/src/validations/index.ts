@@ -50,6 +50,10 @@ export const updateProfileSchema = z.object({
   language: z.enum(['vi', 'en']).optional(),
 });
 
+export const verifyEmailQuery = z.object({
+  token: z.string().trim().min(1, 'Token xác minh không hợp lệ').max(256),
+});
+
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Vui lòng nhập mật khẩu hiện tại').max(128),
   newPassword: z.string().min(6, 'Mật khẩu mới phải có ít nhất 6 ký tự.').max(128),

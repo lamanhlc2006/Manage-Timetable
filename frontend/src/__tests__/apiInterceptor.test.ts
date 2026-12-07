@@ -129,4 +129,52 @@ describe('api interceptors (AUTH-03 / AUTH-05 / PWA-01)', () => {
     await expect(api.get('/schedules')).rejects.toThrow('Too Many Requests');
     expect(warnSpy).toHaveBeenCalledWith('Quá nhiều yêu cầu');
   });
+
+  it('logs out with accountLocked message on 403 ACCOUNT_LOCKED outside /auth/login (AUTH-12)', async () => {
+    const errSpy = vi.spyOn(message, 'error').mockImplementation((() => {}) as any);
+    const disconnectSpy = vi.spyOn(socketService, 'disconnectSocket').mockImplementation(() => {});
+    const unauthorizedListener = vi.fn();
+    window.addEventListener('auth:unauthorized', unauthorizedListener);
+
+    api.defaults.adapter = vi.fn(async (config) => {
+      throw Object.assign(new Error('Forbidden'), {
+        isAxiosError: true,
+        response: { status: 403, data: { code: 'ACCOUNT_LOCKED', message: 'Locked' } },
+        config,
+      });
+    });
+
+    await expect(api.get('/schedules')).rejects.toThrow('Forbidden');
+
+    expect(errSpy).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('user')).toBeNull();
+    expect(disconnectSpy).toHaveBeenCalledTimes(1);
+    expect(unauthorizedListener).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(150);
+    expect(window.location.href).toBe('/login');
+    vi.advanceTimersByTime(2000);
+    window.removeEventListener('auth:unauthorized', unauthorizedListener);
+  });
+
+  it('does not redirect on 403 ACCOUNT_LOCKED from /auth/login or non-lock 403s (AUTH-12)', async () => {
+    const errSpy = vi.spyOn(message, 'error').mockImplementation((() => {}) as any);
+    const disconnectSpy = vi.spyOn(socketService, 'disconnectSocket').mockImplementation(() => {});
+
+    api.defaults.adapter = vi.fn(async (config) => {
+      const code = config.url?.includes('/auth/login') ? 'ACCOUNT_LOCKED' : 'PASSWORD_REQUIRED';
+      throw Object.assign(new Error('Forbidden'), {
+        isAxiosError: true,
+        response: { status: 403, data: { code } },
+        config,
+      });
+    });
+
+    await expect(api.post('/auth/login', {})).rejects.toThrow('Forbidden');
+    await expect(api.get('/share/tok1')).rejects.toThrow('Forbidden');
+
+    expect(errSpy).not.toHaveBeenCalled();
+    expect(disconnectSpy).not.toHaveBeenCalled();
+    expect(localStorage.getItem('user')).not.toBeNull();
+  });
 });

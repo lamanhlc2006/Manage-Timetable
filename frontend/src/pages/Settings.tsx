@@ -64,6 +64,7 @@ export const Settings: React.FC = () => {
   const [profileLoaded, setProfileLoaded] = useState(false);
   /** Zone the server is using for this user right now (custom or the app default) */
   const [serverTimezone, setServerTimezone] = useState('');
+  const [pendingEmail, setPendingEmail] = useState('');
   const [emailNotifEnabled, setEmailNotifEnabled] = useState(false);
   const [notifEmail, setNotifEmail] = useState('');
   const [notifSaving, setNotifSaving] = useState(false);
@@ -185,6 +186,7 @@ export const Settings: React.FC = () => {
         timezone: user.hasCustomTimezone ? user.timezone : '',
       });
       setServerTimezone(user.timezone || '');
+      setPendingEmail(user.pendingEmail || '');
       setEmailNotifEnabled(!!user.emailNotifications);
       setNotifEmail(user.notificationEmail || user.email || '');
       setCalendarFeedToken(user.calendarFeedToken || '');
@@ -322,16 +324,25 @@ export const Settings: React.FC = () => {
           ? { timezone: values.timezone || '' }
           : {}),
       });
+      setPendingEmail(result.pendingEmail || '');
+      if (result.emailVerificationSent) {
+        profileForm.setFieldValue('email', result.email);
+      }
       // Update localStorage with new bufferMinutes
       const userString = localStorage.getItem('user');
       if (userString) {
         const user = JSON.parse(userString);
         user.bufferMinutes = result.bufferMinutes ?? values.bufferMinutes ?? 0;
         user.username = result.username ?? values.username;
-        user.email = result.email ?? values.email;
+        user.email = result.email ?? user.email;
+        user.pendingEmail = result.pendingEmail;
         localStorage.setItem('user', JSON.stringify(user));
       }
-      message.success(t('common.success'));
+      if (result.emailVerificationSent) {
+        message.info(t('settings.emailVerificationSent', { email: result.pendingEmail }));
+      } else {
+        message.success(t('common.success'));
+      }
     } catch (err: any) {
       console.error(err);
       const msg = err.response?.data?.message || t('common.error');
@@ -609,6 +620,7 @@ export const Settings: React.FC = () => {
           <Form.Item
             name="email"
             label={t('auth.email')}
+            extra={pendingEmail ? t('settings.pendingEmailNotice', { email: pendingEmail }) : undefined}
             rules={[
               { required: true, message: t('auth.emailRequired') },
               { type: 'email', message: t('auth.emailRequired') },
