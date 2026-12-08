@@ -28,7 +28,7 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   textarea.focus();
   textarea.select();
 
-  let copied = false;
+  let copied: boolean;
   try {
     copied = typeof document.execCommand === 'function' && document.execCommand('copy');
   } catch {

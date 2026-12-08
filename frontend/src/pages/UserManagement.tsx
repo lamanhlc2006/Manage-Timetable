@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Table,
   Card,
@@ -78,7 +78,7 @@ export const UserManagement: React.FC = () => {
   }, []);
 
   // Fetch users list from backend or local storage
-  const loadUsersList = async () => {
+  const loadUsersList = useCallback(async () => {
     try {
       setLoading(true);
       const data = await fetchUsers({
@@ -94,11 +94,11 @@ export const UserManagement: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, pageSize, debouncedSearch, t]);
 
   useEffect(() => {
     loadUsersList();
-  }, [page, debouncedSearch]);
+  }, [loadUsersList]);
 
   // Handle changing user role (Admin <=> User)
   const handleChangeRole = async (record: UserDetail) => {

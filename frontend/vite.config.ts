@@ -37,9 +37,13 @@ const swManifestPlugin = (): Plugin => {
   };
 };
 
+const isTest = Boolean(process.env.VITEST);
+
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react(), swManifestPlugin()],
+  // Vitest 4 bundles Vite 8's OXC JSX transform; omit plugin-react in test mode to avoid
+  // Vite 5 plugin esbuild/oxc deprecation warnings while keeping React Babel for Vite 5 builds (OPS-05).
+  plugins: [...(isTest ? [] : [react()]), swManifestPlugin()],
   resolve: {
     dedupe: ['react', 'react-dom'],
   },

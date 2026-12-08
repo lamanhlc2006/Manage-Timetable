@@ -1,6 +1,9 @@
+import crypto from 'crypto';
 import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
+import pinoHttp from 'pino-http';
 import mongoose from 'mongoose';
 
 import authRoutes from './routes/authRoutes';
@@ -24,6 +27,31 @@ import { globalErrorHandler } from './middlewares/errorHandler';
 export const createApp = () => {
   const app = express();
 
+  // Security headers + structured request logging with X-Request-Id (OPS-14)
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+  app.use(
+    pinoHttp({
+      level: process.env.NODE_ENV === 'test' ? 'silent' : (process.env.LOG_LEVEL || 'info'),
+      genReqId: (req) => {
+        const incoming = req.headers['x-request-id'];
+        return typeof incoming === 'string' && incoming.trim()
+          ? incoming.trim().slice(0, 128)
+          : crypto.randomUUID();
+      },
+      customProps: (req: any) => ({ requestId: req.id }),
+      redact: {
+        paths: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
+        censor: '[REDACTED]',
+      },
+    })
+  );
+  app.use((req, res, next) => {
+    if ((req as any).id) {
+      res.setHeader('X-Request-Id', String((req as any).id));
+    }
+    next();
+  });
+
   // Middlewares
   const allowedOrigins = process.env.ALLOWED_ORIGINS 
     ? process.env.ALLOWED_ORIGINS.split(',') 
@@ -35,7 +63,7 @@ export const createApp = () => {
       if (allowedOrigins.indexOf(origin) !== -1) {
         callback(null, true);
       } else {
-        callback(new Error('Not allowed by CORS'));
+        callback(Object.assign(new Error('Not allowed by CORS'), { status: 403, statusCode: 403 }));
       }
     },
     credentials: true
@@ -75,6 +103,11 @@ export const createApp = () => {
 
   app.get('/', (req, res) => {
     res.send('Timetable Management API is running...');
+  });
+
+  // JSON 404 for unknown API routes (OPS-14)
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ message: 'API endpoint not found' });
   });
 
   // Global Error Handler

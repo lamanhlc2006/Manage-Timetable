@@ -550,7 +550,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
           : t('calendar.deleteSuccessAll')
       );
       setIsModalVisible(false);
-    } catch (err) {
+    } catch {
       message.error(t('calendar.deleteError'));
     }
   };

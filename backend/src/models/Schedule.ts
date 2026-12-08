@@ -1,4 +1,4 @@
-import { Schema, model, Types } from 'mongoose';
+import { Schema, model } from 'mongoose';
 import { ISchedule } from '../types';
 import { DEFAULT_CATEGORY } from '../constants';
 import { normalizeTags } from '../utils/stringUtils';

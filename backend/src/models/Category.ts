@@ -31,5 +31,6 @@ const CategorySchema = new Schema<ICategory>(
 );
 
 CategorySchema.index({ name: 1, createdBy: 1 }, { unique: true });
+CategorySchema.index({ createdBy: 1 });
 
 export const Category = model<ICategory>('Category', CategorySchema);

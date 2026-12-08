@@ -55,6 +55,8 @@ const ShareLinkSchema = new Schema<IShareLink>(
   }
 );
 
+ShareLinkSchema.index({ createdBy: 1 });
+
 // Keep expired links for 7 days after expiresAt so visitors get 410 SHARE_EXPIRED
 // instead of a generic 404 before MongoDB TTL cleans them up (SHR-04).
 export const SHARE_EXPIRED_GRACE_SECONDS = 7 * 24 * 60 * 60;
