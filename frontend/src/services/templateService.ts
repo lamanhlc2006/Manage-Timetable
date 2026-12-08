@@ -60,11 +60,13 @@ export interface TemplateConflict {
 export const applyTemplate = async (
   id: string,
   startDate: string,
-  options: { force?: boolean } = {}
+  options: { force?: boolean; repeatWeekly?: boolean; repeatUntil?: string } = {}
 ): Promise<{ message: string; count: number }> => {
   const response = await api.post<{ message: string; count: number }>(`/templates/${id}/apply`, {
     startDate,
     ...(options.force ? { force: true } : {}),
+    ...(options.repeatWeekly ? { repeatWeekly: true } : {}),
+    ...(options.repeatUntil ? { repeatUntil: options.repeatUntil } : {}),
   });
   return response.data;
 };

@@ -600,7 +600,13 @@
     "dayNumber": "Ngày {{day}}",
     "eventCount": "{{count}} sự kiện",
     "dayCount": "{{count}} ngày",
-    "preview": "Xem trước"
+    "preview": "Xem trước",
+    "noEvents": "Mẫu chưa có sự kiện nào",
+    "repeatWeekly": "Lặp hằng tuần",
+    "repeatUntilPlaceholder": "Đến ngày",
+    "selectRepeatUntil": "Vui lòng chọn ngày kết thúc lặp",
+    "repeatUntilAfterStart": "Ngày kết thúc lặp phải từ ngày bắt đầu trở đi",
+    "appliedRecurring": "Đã tạo {{count}} chuỗi sự kiện lặp hằng tuần từ template"
   },
   "notFound": {
     "message": "Trang bạn tìm không tồn tại.",

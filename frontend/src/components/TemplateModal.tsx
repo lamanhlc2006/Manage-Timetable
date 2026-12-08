@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Modal, Card, Row, Col, Button, DatePicker, message, Space, Typography,
+  Modal, Card, Row, Col, Button, DatePicker, Checkbox, message, Space, Typography,
   Tag, Empty, Popconfirm, Spin, Badge, List,
 } from 'antd';
 import {
@@ -22,12 +22,20 @@ interface TemplateModalProps {
 const formatTime = (h: number, m: number) =>
   `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
 
+/** Number of days covered by a template, guarding empty/missing event lists (TPL-04). */
+export const getTemplateDayCount = (events?: TemplateEvent[]): number => {
+  if (!events || events.length === 0) return 0;
+  return Math.max(...events.map((e) => e.dayOffset ?? 0)) + 1;
+};
+
 const TemplateModal: React.FC<TemplateModalProps> = ({ open, onClose, onApplied }) => {
   const { t } = useTranslation();
   const [templates, setTemplates] = useState<TemplateItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateItem | null>(null);
   const [startDate, setStartDate] = useState<dayjs.Dayjs | null>(dayjs().startOf('isoWeek'));
+  const [repeatWeekly, setRepeatWeekly] = useState(false);
+  const [repeatUntil, setRepeatUntil] = useState<dayjs.Dayjs | null>(null);
   const [applying, setApplying] = useState(false);
 
   const loadTemplates = async () => {
@@ -46,6 +54,8 @@ const TemplateModal: React.FC<TemplateModalProps> = ({ open, onClose, onApplied 
     if (open) {
       loadTemplates();
       setSelectedTemplate(null);
+      setRepeatWeekly(false);
+      setRepeatUntil(null);
     }
   }, [open]);
 
@@ -54,12 +64,31 @@ const TemplateModal: React.FC<TemplateModalProps> = ({ open, onClose, onApplied 
       message.warning(t('template.selectDate', 'Vui lòng chọn ngày bắt đầu'));
       return;
     }
+    if ((selectedTemplate.events || []).length === 0) {
+      message.warning(t('template.noEvents'));
+      return;
+    }
+    if (repeatWeekly && !repeatUntil) {
+      message.warning(t('template.selectRepeatUntil'));
+      return;
+    }
+    if (repeatWeekly && repeatUntil && repeatUntil.isBefore(startDate, 'day')) {
+      message.warning(t('template.repeatUntilAfterStart'));
+      return;
+    }
     const day = startDate.format('YYYY-MM-DD');
+    const untilDay = repeatWeekly && repeatUntil ? repeatUntil.format('YYYY-MM-DD') : undefined;
     const run = async (force: boolean) => {
       setApplying(true);
       try {
-        const result = await applyTemplate(selectedTemplate._id, day, { force });
-        message.success(t('template.applied', { count: result.count }));
+        const result = await applyTemplate(selectedTemplate._id, day, {
+          force,
+          repeatWeekly,
+          repeatUntil: untilDay,
+        });
+        message.success(
+          t(repeatWeekly ? 'template.appliedRecurring' : 'template.applied', { count: result.count })
+        );
         onApplied?.();
         onClose();
       } catch (err: any) {
@@ -109,8 +138,13 @@ const TemplateModal: React.FC<TemplateModalProps> = ({ open, onClose, onApplied 
 
   // Preview: group events by dayOffset
   const renderPreview = (tmpl: TemplateItem) => {
+    const eventsList = tmpl.events || [];
+    if (eventsList.length === 0) {
+      return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('template.noEvents')} />;
+    }
+
     const grouped: Record<number, TemplateEvent[]> = {};
-    tmpl.events.forEach((ev) => {
+    eventsList.forEach((ev) => {
       if (!grouped[ev.dayOffset]) grouped[ev.dayOffset] = [];
       grouped[ev.dayOffset].push(ev);
     });
@@ -194,10 +228,10 @@ const TemplateModal: React.FC<TemplateModalProps> = ({ open, onClose, onApplied 
                       </div>
                       <Space size={4} style={{ marginTop: 6 }}>
                         <Tag icon={<CalendarOutlined />} style={{ fontSize: 11 }}>
-                          {t('template.eventCount', { count: tmpl.events.length })}
+                          {t('template.eventCount', { count: (tmpl.events || []).length })}
                         </Tag>
                         <Tag icon={<ClockCircleOutlined />} style={{ fontSize: 11 }}>
-                          {t('template.dayCount', { count: tmpl.events.length ? Math.max(...tmpl.events.map((e) => e.dayOffset)) + 1 : 0 })}
+                          {t('template.dayCount', { count: getTemplateDayCount(tmpl.events) })}
                         </Tag>
                       </Space>
                     </div>
@@ -236,25 +270,48 @@ const TemplateModal: React.FC<TemplateModalProps> = ({ open, onClose, onApplied 
             >
               {renderPreview(selectedTemplate)}
 
-              <div style={{ marginTop: 16, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                <Text strong style={{ fontSize: 13 }}>
-                  <CalendarOutlined /> {t('template.startDate', 'Ngày bắt đầu')}:
-                </Text>
-                <DatePicker
-                  value={startDate}
-                  onChange={setStartDate}
-                  format="DD/MM/YYYY"
-                  style={{ borderRadius: 6 }}
-                />
-                <Button
-                  type="primary"
-                  icon={<PlayCircleOutlined />}
-                  loading={applying}
-                  onClick={handleApply}
-                  style={{ borderRadius: 6 }}
-                >
-                  {t('template.apply', 'Áp dụng mẫu')}
-                </Button>
+              <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <Text strong style={{ fontSize: 13 }}>
+                    <CalendarOutlined /> {t('template.startDate', 'Ngày bắt đầu')}:
+                  </Text>
+                  <DatePicker
+                    value={startDate}
+                    onChange={setStartDate}
+                    format="DD/MM/YYYY"
+                    style={{ borderRadius: 6 }}
+                  />
+                  <Checkbox
+                    checked={repeatWeekly}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setRepeatWeekly(checked);
+                      if (!checked) setRepeatUntil(null);
+                    }}
+                  >
+                    {t('template.repeatWeekly')}
+                  </Checkbox>
+                  {repeatWeekly && (
+                    <DatePicker
+                      value={repeatUntil}
+                      onChange={setRepeatUntil}
+                      format="DD/MM/YYYY"
+                      placeholder={t('template.repeatUntilPlaceholder')}
+                      disabledDate={(current) => !!startDate && current.isBefore(startDate, 'day')}
+                      style={{ borderRadius: 6 }}
+                    />
+                  )}
+                  <Button
+                    type="primary"
+                    icon={<PlayCircleOutlined />}
+                    loading={applying}
+                    disabled={(selectedTemplate.events || []).length === 0}
+                    onClick={handleApply}
+                    style={{ borderRadius: 6 }}
+                  >
+                    {t('template.apply', 'Áp dụng mẫu')}
+                  </Button>
+                </div>
               </div>
             </Card>
           )}

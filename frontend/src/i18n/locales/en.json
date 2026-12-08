@@ -600,7 +600,13 @@
     "dayNumber": "Day {{day}}",
     "eventCount": "{{count}} events",
     "dayCount": "{{count}} days",
-    "preview": "Preview"
+    "preview": "Preview",
+    "noEvents": "This template has no events",
+    "repeatWeekly": "Repeat weekly",
+    "repeatUntilPlaceholder": "Until date",
+    "selectRepeatUntil": "Please choose an end date for weekly repeat",
+    "repeatUntilAfterStart": "Repeat end date must be on or after the start date",
+    "appliedRecurring": "Created {{count}} weekly recurring series from the template"
   },
   "notFound": {
     "message": "The page you are looking for does not exist.",
