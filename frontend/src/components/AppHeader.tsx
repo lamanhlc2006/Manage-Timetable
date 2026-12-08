@@ -15,6 +15,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { LanguageSelector } from './LanguageSelector';
 import { NotificationPopover } from './NotificationPopover';
+import { MobilePwaMenuAction } from './PwaInstallControl';
 import { NotificationItem } from '../services/notificationService';
 import { formatPomodoroTime, PomodoroMode } from '../context/PomodoroContext';
 
@@ -190,6 +191,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             {isPushEnabled ? t('nav.webPushOn') : t('nav.webPushOff')}
           </Button>
         </div>
+
+        <MobilePwaMenuAction />
 
         <div style={{ paddingTop: '10px', borderTop: '1px solid var(--app-border-secondary)', marginTop: '2px' }}>
           <Popconfirm title={t('nav.logoutConfirm')} onConfirm={onLogout} okText={t('nav.logout')} cancelText={t('common.cancel')} placement="bottomRight">

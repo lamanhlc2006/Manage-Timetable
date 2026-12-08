@@ -673,5 +673,19 @@
   "offline": {
     "syncFailed": "{{count}} thay đổi tạo khi ngoại tuyến không lưu được (ví dụ trùng lịch): {{items}}",
     "syncSuccess": "Đã tự động đồng bộ {{count}} tác vụ được tạo/sửa khi ngoại tuyến!"
+  },
+  "pwa": {
+    "installApp": "Cài ứng dụng",
+    "installBannerTitle": "Cài Timetable lên điện thoại để mở nhanh như app",
+    "installSettingsTitle": "Cài đặt ứng dụng (PWA)",
+    "installSettingsDesc": "Cài ứng dụng lên màn hình chính để truy cập nhanh và xem lịch khi mất mạng.",
+    "installedBadge": "Đang chạy ở chế độ ứng dụng đã cài đặt",
+    "iosGuideButton": "Hướng dẫn cài trên iOS",
+    "iosGuideTitle": "Cài ứng dụng lên iPhone / iPad",
+    "iosStep1": "1. Nhấn nút Chia sẻ (Share) ở thanh công cụ trình duyệt Safari.",
+    "iosStep2": "2. Cuộn xuống và chọn \"Thêm vào MH chính\" (Add to Home Screen).",
+    "iosStep3": "3. Nhấn \"Thêm\" (Add) ở góc trên bên phải để hoàn tất.",
+    "iosGuideGotIt": "Đã hiểu",
+    "manualInstallHint": "Mở menu trình duyệt (⋮ hoặc Chia sẻ) và chọn \"Cài đặt ứng dụng\" hoặc \"Thêm vào màn hình chính\"."
   }
 }

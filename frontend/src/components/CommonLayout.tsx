@@ -18,6 +18,7 @@ import { UpcomingEventsModal } from './UpcomingEventsModal';
 import { AppHeader } from './AppHeader';
 import { AppSidebar } from './AppSidebar';
 import { MobileBottomNav } from './MobileBottomNav';
+import { MobilePwaInstallBanner } from './PwaInstallControl';
 import {
   getWebPushSubscriptionStatus,
   requestNotificationPermission,
@@ -457,6 +458,7 @@ const CommonLayoutContent: React.FC = () => {
             minHeight: 280, overflowY: 'auto',
           }}
         >
+          <MobilePwaInstallBanner isMobile={isMobile} />
           <Outlet />
         </Content>
       </Layout>
