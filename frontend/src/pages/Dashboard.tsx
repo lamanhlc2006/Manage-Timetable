@@ -44,6 +44,7 @@ export const Dashboard: React.FC = () => {
   const [schedules, setSchedules] = useState<ScheduleEvent[]>([]);
   const [filters, setFilters] = useState<Filters>({});
   const [focusEvent, setFocusEvent] = useState<ScheduleEvent | null>(null);
+  const [openCreateRequest, setOpenCreateRequest] = useState(0);
 
   // Group calendar state
   const [groups, setGroups] = useState<GroupItem[]>([]);
@@ -121,10 +122,19 @@ export const Dashboard: React.FC = () => {
     };
   }, [load]);
 
-  // CAL-10: notification / upcoming list → open that event (state.scheduleId or ?event=)
+  // CAL-10 / PWA-10: open specific event (?event=) or create modal (/dashboard?new=1 shortcut)
   useEffect(() => {
+    const params = new URLSearchParams(location.search);
     const fromState = (location.state as { scheduleId?: string } | null)?.scheduleId;
-    const fromQuery = new URLSearchParams(location.search).get('event');
+    const fromQuery = params.get('event');
+    const wantsNew = params.get('new') === '1';
+
+    if (wantsNew) {
+      navigate(location.pathname, { replace: true, state: null });
+      setOpenCreateRequest((n) => n + 1);
+      return;
+    }
+
     const id = fromState || fromQuery;
     if (!id) return;
     // Consume it so a reload / back navigation doesn't reopen the event
@@ -185,6 +195,7 @@ export const Dashboard: React.FC = () => {
   };
 
   const clearFocusEvent = useCallback(() => setFocusEvent(null), []);
+  const clearCreateRequest = useCallback(() => setOpenCreateRequest(0), []);
 
   const currentUserId = String(user?._id || '');
   const activeGroup = groups.find((g) => g._id === activeGroupId);
@@ -243,6 +254,8 @@ export const Dashboard: React.FC = () => {
           canEditGroupEvents={viewMode === 'group' && !isGroupViewer}
           focusEvent={focusEvent}
           onFocusEventHandled={clearFocusEvent}
+          openCreateRequest={openCreateRequest}
+          onCreateRequestHandled={clearCreateRequest}
         />
       </Card>
     </div>

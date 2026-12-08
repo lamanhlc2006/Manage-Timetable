@@ -260,7 +260,6 @@
     "moveUpdateFailed": "Could not update: {{message}}",
     "moveFailedReverted": "Failed to update event time. Reverted to its previous slot.",
     "saveErrorRetry": "An error occurred, please try again.",
-    "scheduleNotFoundError": "Event not found",
     "repeatDailyDetail": "Repeats every {{count}} day(s)",
     "repeatWeeklyDetail": "Repeats every {{count}} week(s)",
     "repeatMonthlyDetail": "Repeats every {{count}} month(s)",
@@ -283,11 +282,7 @@
     "colorLightPurple": "Light Purple",
     "colorBrown": "Brown",
     "colorGray": "Gray",
-    "colorBlack": "Black",
-    "demoEvent1Title": "Weekly kickoff meeting",
-    "demoEvent1Desc": "Discuss project roadmap and task assignments.",
-    "demoEvent2Title": "UI/UX design review",
-    "demoEvent2Desc": "Review new designs for the Timetable Management module."
+    "colorBlack": "Black"
   },
   "pomodoro": {
     "focus": "Focus",
@@ -401,6 +396,11 @@
     "feedHowTo": "How to use",
     "feedRevoked": "Link revoked",
     "generateFeed": "Create subscription link",
+    "regenerateFeed": "Regenerate link",
+    "regenerateFeedConfirmTitle": "Regenerate subscription link?",
+    "regenerateFeedConfirmDesc": "The current link will stop working immediately. Any Google, Apple, or Outlook calendar subscribed to it will stop updating.",
+    "revokeFeedConfirmTitle": "Revoke subscription link?",
+    "revokeFeedConfirmDesc": "Calendar apps subscribed to this link will no longer receive updates.",
     "notifEmailHint": "Leave empty to use your account email.",
     "notifEmailLabel": "Notification email",
     "notifEmailPlaceholder": "Leave empty to use your account email",
@@ -515,6 +515,10 @@
     "namePlaceholder": "e.g. Study group",
     "nameRequired": "Please enter a group name",
     "noMembers": "No members yet",
+    "owner": "Owner",
+    "memberCountTooltip": "{{total}} people (1 owner, {{members}} members)",
+    "roleEditor": "Editor",
+    "roleViewer": "Viewer",
     "personalCalendar": "Personal calendar",
     "removeMemberConfirm": "Remove this member?",
     "role": "Role",
@@ -591,7 +595,13 @@
     "dayNumber": "Day {{day}}",
     "eventCount": "{{count}} events",
     "dayCount": "{{count}} days",
-    "preview": "Preview"
+    "preview": "Preview",
+    "noEvents": "This template has no events",
+    "repeatWeekly": "Repeat weekly",
+    "repeatUntilPlaceholder": "Until date",
+    "selectRepeatUntil": "Please choose an end date for weekly repeat",
+    "repeatUntilAfterStart": "Repeat end date must be on or after the start date",
+    "appliedRecurring": "Created {{count}} weekly recurring series from the template"
   },
   "notFound": {
     "message": "The page you are looking for does not exist.",
@@ -649,8 +659,7 @@
     "found": "Found {{count}} events. Choose the ones to import below.",
     "truncated": "At most {{max}} events can be imported at once — the remaining {{count}} were left out.",
     "defaultCategory": "Imported from .ics",
-    "defaultEventTitle": "Imported event",
-    "offlineImported": "Imported {{count}} events to your schedule (Offline)"
+    "defaultEventTitle": "Imported event"
   },
   "errorBoundary": {
     "title": "Something went wrong",

@@ -2,7 +2,14 @@ import { Response } from 'express';
 import { Template, ITemplateEvent } from '../models/Template';
 import { checkScheduleConflicts } from '../config/recurrenceHelper';
 import { emitSchedulesChanged } from '../config/socket';
-import { getUserTimezone, zonedTimeToUtc, toZonedDateKey } from '../utils/timezone';
+import {
+  getUserTimezone,
+  zonedTimeToUtc,
+  toZonedDateKey,
+  getZonedParts,
+  toDayIndex,
+  dayOfWeekFromIndex,
+} from '../utils/timezone';
 import { Schedule } from '../models/Schedule';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import { handleControllerError } from '../utils/errorHandler';
@@ -73,6 +80,13 @@ export const buildTemplateOccurrences = (
 const resolveStartDay = (startDate: string, timeZone: string): string =>
   /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? startDate : toZonedDateKey(new Date(startDate), timeZone);
 
+/** End of the chosen repeatUntil calendar day in `timeZone` (inclusive for occurrences on that date). */
+export const resolveRepeatEndDate = (repeatUntil: string, timeZone: string): Date => {
+  const untilDay = resolveStartDay(repeatUntil, timeZone);
+  const [year, month, day] = untilDay.split('-').map(Number);
+  return zonedTimeToUtc({ year, month, day, hour: 23, minute: 59, second: 59, millisecond: 999 }, timeZone);
+};
+
 // POST /api/templates/:id/apply — Apply template (batch create schedules)
 export const applyTemplate = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -84,19 +98,74 @@ export const applyTemplate = async (req: AuthRequest, res: Response): Promise<vo
     });
     if (!template) { res.status(404).json({ message: 'Template không tồn tại' }); return; }
 
-    const { startDate, force } = req.body as { startDate: string; timezone?: string; force?: boolean };
+    const { startDate, force, repeatWeekly, repeatUntil } = req.body as {
+      startDate: string;
+      timezone?: string;
+      force?: boolean;
+      repeatWeekly?: boolean;
+      repeatUntil?: string;
+    };
     // TPL-02: computed on the user's wall clock, not the server's timezone
     const timeZone = req.body.timezone || getUserTimezone(req.user);
     const startDay = resolveStartDay(startDate, timeZone);
     const occurrences = buildTemplateOccurrences(template.events, startDay, timeZone);
     const userId = req.user._id.toString();
 
+    let repeatEndDate: Date | undefined;
+    if (repeatWeekly) {
+      // Each event becomes its own weekly series, so an event on day 7+ would repeat on top of
+      // the day-0..6 series of the same weekday from the second week on.
+      if (template.events.some((ev) => (ev.dayOffset ?? 0) >= 7)) {
+        res.status(400).json({ message: 'Chỉ lặp hằng tuần được với mẫu dài tối đa 7 ngày' });
+        return;
+      }
+      if (!repeatUntil) {
+        res.status(400).json({ message: 'Vui lòng chọn ngày kết thúc lặp' });
+        return;
+      }
+      const untilDay = resolveStartDay(repeatUntil, timeZone);
+      if (untilDay < startDay) {
+        res.status(400).json({ message: 'Ngày kết thúc lặp phải từ ngày bắt đầu trở đi' });
+        return;
+      }
+      repeatEndDate = resolveRepeatEndDate(repeatUntil, timeZone);
+    }
+
+    const planned = (repeatEndDate
+      ? occurrences.filter((occ) => occ.start.getTime() <= repeatEndDate!.getTime())
+      : occurrences
+    ).map((occ) => {
+      if (!repeatEndDate) return { ...occ, recurrence: undefined };
+      const weekday = dayOfWeekFromIndex(toDayIndex(getZonedParts(occ.start, timeZone)));
+      return {
+        ...occ,
+        recurrence: {
+          type: 'weekly' as const,
+          interval: 1,
+          daysOfWeek: [weekday],
+          endDate: repeatEndDate,
+        },
+      };
+    });
+
+    if (planned.length === 0) {
+      res.status(400).json({ message: 'Template không có sự kiện nào trong khoảng thời gian đã chọn' });
+      return;
+    }
+
     // TPL-03: report overlaps instead of silently double-booking (unless forced)
     if (!force) {
       const buffer = req.user.bufferMinutes || 0;
       const conflicts: { title: string; startTime: string; endTime: string; conflictsWith: string[] }[] = [];
-      for (const occ of occurrences) {
-        const overlapping = await checkScheduleConflicts(userId, occ.start, occ.end, undefined, undefined, buffer);
+      for (const occ of planned) {
+        const overlapping = await checkScheduleConflicts(
+          userId,
+          occ.start,
+          occ.end,
+          undefined,
+          occ.recurrence,
+          buffer
+        );
         if (overlapping.length > 0) {
           conflicts.push({
             title: occ.event.title,
@@ -115,7 +184,7 @@ export const applyTemplate = async (req: AuthRequest, res: Response): Promise<vo
       }
     }
 
-    const schedules = occurrences.map(({ event: ev, start, end }) => ({
+    const schedules = planned.map(({ event: ev, start, end, recurrence }) => ({
       title: ev.title,
       description: ev.description || '',
       startTime: start,
@@ -125,6 +194,7 @@ export const applyTemplate = async (req: AuthRequest, res: Response): Promise<vo
       createdBy: req.user!._id,
       status: 'pending',
       priority: 'medium',
+      ...(recurrence ? { recurrence } : {}),
     }));
 
     const created = await Schedule.insertMany(schedules);

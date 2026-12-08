@@ -39,7 +39,6 @@ const setup = () => {
     skipWaiting: () => {},
     clients: { claim: () => {} },
   };
-  // eslint-disable-next-line no-new-func
   new Function('self', 'caches', 'fetch', 'clients', swSource)(self, caches, fetchStub, {});
 
   const request = async (path: string, userId?: string) => {

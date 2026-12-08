@@ -77,6 +77,9 @@ interface ScheduleCalendarProps {
   /** Event to open in the detail view, e.g. from a notification (CAL-10) */
   focusEvent?: ScheduleEvent | null;
   onFocusEventHandled?: () => void;
+  /** Incrementing trigger to open the create-event modal (e.g. PWA ?new=1 shortcut) */
+  openCreateRequest?: number;
+  onCreateRequestHandled?: () => void;
 }
 
 export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
@@ -94,6 +97,8 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
   canEditGroupEvents = false,
   focusEvent = null,
   onFocusEventHandled,
+  openCreateRequest = 0,
+  onCreateRequestHandled,
 }) => {
   const { t } = useTranslation();
   const { fullCalendarLocale, fullCalendarLocales } = useAppLocale();
@@ -394,6 +399,12 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
     setIsModalVisible(true);
   };
 
+  useEffect(() => {
+    if (!openCreateRequest || readOnly) return;
+    handleOpenCreateModal();
+    onCreateRequestHandled?.();
+  }, [openCreateRequest, readOnly, onCreateRequestHandled]);
+
   const handleSwitchToEdit = (mode: 'all' | 'current' | 'future') => {
     if (!selectedEvent) return;
     // EventFormModal fills its own fields from `event` in edit mode
@@ -539,7 +550,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
           : t('calendar.deleteSuccessAll')
       );
       setIsModalVisible(false);
-    } catch (err) {
+    } catch {
       message.error(t('calendar.deleteError'));
     }
   };

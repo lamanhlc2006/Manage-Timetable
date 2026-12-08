@@ -1,4 +1,4 @@
-import { Request, Response } from 'express';
+import { Response } from 'express';
 import FocusSession from '../models/FocusSession';
 import { handleControllerError, isValidObjectId } from '../utils/errorHandler';
 import { AuthRequest } from '../middlewares/authMiddleware';

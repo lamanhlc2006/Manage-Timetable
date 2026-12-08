@@ -55,4 +55,6 @@ const FocusSessionSchema: Schema = new Schema(
   }
 );
 
+FocusSessionSchema.index({ userId: 1, completedAt: -1 });
+
 export default mongoose.model<IFocusSession>('FocusSession', FocusSessionSchema);

@@ -122,13 +122,6 @@ export const initSocket = (httpServer: HttpServer): SocketIOServer => {
   return io;
 };
 
-export const getIO = (): SocketIOServer => {
-  if (!io) {
-    throw new Error('Socket.IO is not initialized!');
-  }
-  return io;
-};
-
 /**
  * Ends every open socket of a user (password changed / reset). Clients then need a
  * valid token to reconnect — other devices can't get one, this device refreshes.

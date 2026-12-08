@@ -5,7 +5,7 @@ import { Notification } from '../models/Notification';
 import { emitNotificationNew } from '../config/socket';
 import { Schedule } from '../models/Schedule';
 import { AuthRequest } from '../middlewares/authMiddleware';
-import { handleControllerError, isValidObjectId } from '../utils/errorHandler';
+import { handleControllerError } from '../utils/errorHandler';
 import { getGroupRole } from '../utils/groupAccess';
 import { expandRecurringEvents } from '../config/recurrenceHelper';
 

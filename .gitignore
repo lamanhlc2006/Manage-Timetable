@@ -34,3 +34,4 @@ yarn-error.log*
 *.sw?
 .DS_Store
 docs/analysis/
+docs/handoff/

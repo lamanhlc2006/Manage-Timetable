@@ -54,7 +54,7 @@ export const clearAuthAndRedirect = () => {
 
   try {
     disconnectSocket();
-  } catch (e) {
+  } catch {
     // Ignore socket error during logout cleanup
   }
 

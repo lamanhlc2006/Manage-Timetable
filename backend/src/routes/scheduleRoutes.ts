@@ -11,7 +11,7 @@ import {
   getCalendarFeed,
   getScheduleById,
 } from '../controllers/scheduleController';
-import { protect, isAdmin } from '../middlewares/authMiddleware';
+import { protect } from '../middlewares/authMiddleware';
 import { validate } from '../middlewares/validateMiddleware';
 import { createScheduleSchema, updateScheduleSchema } from '../validations/scheduleValidation';
 import { scheduleRangeQuery, scheduleSearchQuery, scheduleDeleteQuery, scheduleIdParams, importIcsSchema, shareRangeQuery } from '../validations';

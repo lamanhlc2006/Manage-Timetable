@@ -12,6 +12,7 @@ import { startReminderCron } from './services/reminderCron';
 import { startGoogleSyncCron } from './services/googleCalendarService';
 import { seedTemplates } from './seeds/templateSeeds';
 import { seedCategories } from './seeds/categorySeeds';
+import { ShareLink } from './models/ShareLink';
 import { validateEnv } from './config/env';
 import { assertTokenEncryptionConfig } from './utils/crypto';
 
@@ -64,6 +65,8 @@ const startBackgroundWork = async () => {
   googleSyncTask = startGoogleSyncCron();
   await seedTemplates();
   await seedCategories();
+  // Ensure modified TTL options (e.g. ShareLink 7-day 410 grace period) replace older indexes
+  await ShareLink.syncIndexes().catch((err) => console.error('ShareLink syncIndexes error:', err));
 };
 startBackgroundWork().catch((err) => console.error('Startup error:', err));
 

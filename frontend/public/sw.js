@@ -9,7 +9,7 @@ const API_CACHE_PREFIX = 'timetable-api-';
 // Only these read endpoints are kept for offline viewing. Never auth, share links, feeds.
 const CACHEABLE_API = [/^\/api\/schedules(\/search|\/upcoming)?$/, /^\/api\/categories$/, /^\/api\/tags$/, /^\/api\/notifications$/];
 
-const APP_SHELL = ['/', '/index.html', '/manifest.json', '/favicon.svg'];
+const APP_SHELL = ['/', '/index.html', '/manifest.json', '/favicon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png'];
 
 /**
  * Whose cache an API response belongs to (PWA-01). The page sends its user id in
@@ -156,8 +156,8 @@ self.addEventListener('push', (event) => {
 
   const options = {
     body: data.body || 'Nhắc nhở sự kiện thời gian biểu',
-    icon: '/favicon.svg',
-    badge: '/favicon.svg',
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
     vibrate: [100, 50, 100],
     data: data.url || '/',
   };

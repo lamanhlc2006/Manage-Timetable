@@ -52,4 +52,6 @@ const TemplateSchema = new Schema<ITemplate>(
   { timestamps: true }
 );
 
+TemplateSchema.index({ createdBy: 1 });
+
 export const Template = model<ITemplate>('Template', TemplateSchema);

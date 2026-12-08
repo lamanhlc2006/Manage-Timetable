@@ -15,8 +15,21 @@ import {
   getMyInvitations, respondToInvitation, cancelInvitation,
   GroupItem, GroupMember, GroupInvitation,
 } from '../services/groupService';
+import { useAuth } from '../context/AuthContext';
 
 const { Title, Text } = Typography;
+
+/** Total distinct participants in a group (owner + non-owner members, avoiding double-counting). */
+export const getGroupMemberCount = (group: Pick<GroupItem, 'owner' | 'members'>): number => {
+  const ids = new Set<string>();
+  const ownerId = typeof group.owner === 'string' ? group.owner : group.owner?._id;
+  if (ownerId) ids.add(ownerId);
+  for (const member of group.members || []) {
+    const memberId = typeof member.user === 'string' ? member.user : member.user?._id;
+    if (memberId) ids.add(memberId);
+  }
+  return ids.size;
+};
 
 export const GroupManagement: React.FC = () => {
   const { t } = useTranslation();
@@ -35,8 +48,14 @@ export const GroupManagement: React.FC = () => {
   const [newMemberRole, setNewMemberRole] = useState<string>('viewer');
   const [addingMember, setAddingMember] = useState(false);
 
-  const currentUserId = (() => {
-    try { return JSON.parse(localStorage.getItem('user') || '{}')._id; } catch { return ''; }
+  const { user: authUser } = useAuth();
+  const currentUserId = authUser?._id || (() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem('user') || '{}');
+      return parsed._id || parsed.id || '';
+    } catch {
+      return '';
+    }
   })();
 
   const [invitations, setInvitations] = useState<GroupInvitation[]>([]);
@@ -160,19 +179,25 @@ export const GroupManagement: React.FC = () => {
         <Space>
           <Badge color={g.color} />
           <Text strong>{g.name}</Text>
-          {isOwner(g) && <Tag icon={<CrownOutlined />} color="gold" style={{ fontSize: 11 }}>Owner</Tag>}
+          {isOwner(g) && <Tag icon={<CrownOutlined />} color="gold" style={{ fontSize: 11 }}>{t('group.owner')}</Tag>}
         </Space>
       ),
     },
     {
       title: t('group.members', 'Thành viên'),
       key: 'members',
-      render: (_: any, g: GroupItem) => (
-        <Space>
-          <TeamOutlined />
-          <Text>{(g.members?.length || 0) + 1}</Text>
-        </Space>
-      ),
+      render: (_: any, g: GroupItem) => {
+        const total = getGroupMemberCount(g);
+        const memberCount = Math.max(0, total - (g.owner ? 1 : 0));
+        return (
+          <Tooltip title={t('group.memberCountTooltip', { total, members: memberCount })}>
+            <Space>
+              <TeamOutlined />
+              <Text>{total}</Text>
+            </Space>
+          </Tooltip>
+        );
+      },
     },
     {
       title: t('group.description', 'Mô tả'),
@@ -232,13 +257,13 @@ export const GroupManagement: React.FC = () => {
               style={{ width: 100 }}
               onChange={(role) => handleChangeRole(selectedGroup!._id, userId, role)}
               options={[
-                { value: 'viewer', label: <><EyeOutlined /> Viewer</> },
-                { value: 'editor', label: <><FormOutlined /> Editor</> },
+                { value: 'viewer', label: <><EyeOutlined /> {t('group.roleViewer')}</> },
+                { value: 'editor', label: <><FormOutlined /> {t('group.roleEditor')}</> },
               ]}
             />
           );
         }
-        return <Tag color={m.role === 'editor' ? 'blue' : 'default'}>{m.role === 'editor' ? 'Editor' : 'Viewer'}</Tag>;
+        return <Tag color={m.role === 'editor' ? 'blue' : 'default'}>{m.role === 'editor' ? t('group.roleEditor') : t('group.roleViewer')}</Tag>;
       },
     },
     {
@@ -290,7 +315,7 @@ export const GroupManagement: React.FC = () => {
                 <List.Item.Meta
                   avatar={<Badge color={inv.color} />}
                   title={inv.name}
-                  description={t('group.invitedBy', { owner: inv.owner?.username || '?', role: inv.role === 'editor' ? 'Editor' : 'Viewer' })}
+                  description={t('group.invitedBy', { owner: inv.owner?.username || '?', role: inv.role === 'editor' ? t('group.roleEditor') : t('group.roleViewer') })}
                 />
               </List.Item>
             )}
@@ -350,7 +375,7 @@ export const GroupManagement: React.FC = () => {
             <div style={{ marginBottom: 12, padding: '8px 12px', background: token.colorWarningBg, borderRadius: 8 }}>
               <CrownOutlined style={{ color: '#faad14', marginRight: 8 }} />
               <Text strong>{typeof selectedGroup.owner === 'string' ? selectedGroup.owner : selectedGroup.owner.username}</Text>
-              <Tag color="gold" style={{ marginLeft: 8 }}>Owner</Tag>
+              <Tag color="gold" style={{ marginLeft: 8 }}>{t('group.owner')}</Tag>
             </div>
 
             {/* Members table */}
@@ -372,7 +397,7 @@ export const GroupManagement: React.FC = () => {
                     const u = typeof inv.user === 'string' ? { _id: inv.user, username: inv.user } : inv.user;
                     return (
                       <Tag key={u._id} closable onClose={(e) => { e.preventDefault(); handleCancelInvite(selectedGroup._id, u._id); }}>
-                        {u.username} · {inv.role === 'editor' ? 'Editor' : 'Viewer'}
+                        {u.username} · {inv.role === 'editor' ? t('group.roleEditor') : t('group.roleViewer')}
                       </Tag>
                     );
                   })}
@@ -396,8 +421,8 @@ export const GroupManagement: React.FC = () => {
                   />
                   <Select value={newMemberRole} onChange={setNewMemberRole} style={{ width: 110 }}
                     options={[
-                      { value: 'viewer', label: 'Viewer' },
-                      { value: 'editor', label: 'Editor' },
+                      { value: 'viewer', label: t('group.roleViewer') },
+                      { value: 'editor', label: t('group.roleEditor') },
                     ]}
                   />
                   <Button type="primary" icon={<UserAddOutlined />} loading={addingMember} onClick={handleAddMember}>

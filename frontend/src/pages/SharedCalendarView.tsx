@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { Spin, Result, Input, Button, Typography, Tag, Modal, Badge } from 'antd';
 import { LockOutlined, CalendarOutlined, EyeOutlined } from '@ant-design/icons';
@@ -29,9 +29,10 @@ const SharedCalendarView: React.FC = () => {
   // Kept in memory after unlocking so changing month can refetch; never stored or put in a URL
   const [unlockedPassword, setUnlockedPassword] = useState<string | undefined>(undefined);
   const [range, setRange] = useState<ShareRange | undefined>(undefined);
+  const rangeRef = useRef<ShareRange | undefined>(undefined);
   const [selectedEvent, setSelectedEvent] = useState<SharedEvent | null>(null);
 
-  const fetchShared = async (pwd?: string, visibleRange: ShareRange | undefined = range, silent = false) => {
+  const fetchShared = useCallback(async (pwd?: string, visibleRange: ShareRange | undefined = rangeRef.current, silent = false) => {
     if (!token) return;
     if (!silent) setLoading(true);
     setError('');
@@ -62,11 +63,11 @@ const SharedCalendarView: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token, t]);
 
   useEffect(() => {
     fetchShared();
-  }, [token]);
+  }, [fetchShared]);
 
   const calendarEvents = useMemo(() =>
     events.map((e) => ({
@@ -183,6 +184,7 @@ const SharedCalendarView: React.FC = () => {
             datesSet={(info) => {
               const next = { start: info.start.toISOString(), end: info.end.toISOString() };
               if (range && range.start === next.start && range.end === next.end) return;
+              rangeRef.current = next;
               setRange(next);
               fetchShared(unlockedPassword, next, true);
             }}

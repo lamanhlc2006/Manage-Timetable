@@ -117,16 +117,28 @@ export const createTemplateSchema = z.object({
   events: z.array(templateEventSchema).min(1, 'Template cần ít nhất 1 sự kiện').max(200),
 });
 
-export const applyTemplateSchema = z.object({
-  // Preferred: the calendar date the user picked (YYYY-MM-DD). An ISO instant still works.
-  startDate: z
-    .string()
-    .trim()
-    .refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) || isValidDateString(v), 'Ngày bắt đầu không hợp lệ'),
-  timezone: timezoneSchema.optional(),
-  // Create even if some events overlap existing ones
-  force: z.boolean().optional(),
-});
+export const applyTemplateSchema = z
+  .object({
+    // Preferred: the calendar date the user picked (YYYY-MM-DD). An ISO instant still works.
+    startDate: z
+      .string()
+      .trim()
+      .refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) || isValidDateString(v), 'Ngày bắt đầu không hợp lệ'),
+    timezone: timezoneSchema.optional(),
+    // Create even if some events overlap existing ones
+    force: z.boolean().optional(),
+    // TPL-07: optionally turn each template event into a weekly recurring series until repeatUntil
+    repeatWeekly: z.boolean().optional(),
+    repeatUntil: z
+      .string()
+      .trim()
+      .refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) || isValidDateString(v), 'Ngày kết thúc lặp không hợp lệ')
+      .optional(),
+  })
+  .refine((data) => !data.repeatWeekly || !!data.repeatUntil, {
+    message: 'Vui lòng chọn ngày kết thúc lặp khi bật lặp hằng tuần',
+    path: ['repeatUntil'],
+  });
 
 // ---------- groups ----------
 

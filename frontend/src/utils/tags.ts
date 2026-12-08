@@ -7,7 +7,7 @@
 export const normalizeTag = (tag: string): string | null => {
   // Keep letters (including Vietnamese), digits, underscore, hyphen, inner spaces
   const cleaned = String(tag ?? '')
-    .replace(/[#.,\/?<>!@$%^&*()=+\[\]{}|\;:'"~`]/g, '')
+    .replace(/[#.,/?<>!@$%^&*()=+[\]{}|;:'"~`]/g, '')
     .trim();
   return cleaned || null;
 };
