@@ -731,7 +731,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
     { key: 'quick', icon: <PlusOutlined />, label: t('calendar.quickAdd'), onClick: handleOpenQuickAddModal },
     { key: 'import', icon: <UploadOutlined />, label: t('calendar.importIcs'), onClick: () => setIsImportModalVisible(true) },
     { key: 'export', icon: <DownloadOutlined />, label: t('calendar.exportData'), onClick: () => setIsExportModalVisible(true) },
-    ...(isAdmin ? [{ key: 'categories', icon: <TagsOutlined />, label: t('calendar.manageCategories'), onClick: () => setIsCategoryModalVisible(true) }] : []),
+    { key: 'categories', icon: <TagsOutlined />, label: t('calendar.manageCategories'), onClick: () => setIsCategoryModalVisible(true) },
     { key: 'timeline', icon: <BarChartOutlined />, label: t('calendar.timeline'), onClick: () => setShowTimeline((v) => !v), active: showTimeline },
     { key: 'share', icon: <ShareAltOutlined />, label: t('share.shareButton', 'Chia sẻ'), onClick: () => setShowShareModal(true) },
     { key: 'templates', icon: <AppstoreOutlined />, label: t('template.button', 'Templates'), onClick: () => setShowTemplateModal(true) },
@@ -930,6 +930,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
         onClose={() => setIsCategoryModalVisible(false)}
         categories={categoriesList}
         onCategoryChange={loadCategories}
+        isAdmin={isAdmin}
       />
 
       {modalMode === 'view' ? (
@@ -955,6 +956,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
           onSubmit={handleFormSubmit}
           recurrenceEditMode={recurrenceEditMode}
           instanceDate={selectedEvent?.startTime}
+          onManageCategories={!readOnly ? () => setIsCategoryModalVisible(true) : undefined}
           initialRange={createInitialRange}
           groupOptions={groupOptions}
           defaultGroupId={defaultGroupId}

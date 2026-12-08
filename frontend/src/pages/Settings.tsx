@@ -51,6 +51,7 @@ import {
 } from '../services/googleSyncService';
 import { LanguageSelector } from '../components/LanguageSelector';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
 import { useAppLocale } from '../utils/useAppLocale';
 
 const { Title, Paragraph, Text } = Typography;
@@ -59,6 +60,8 @@ export const Settings: React.FC = () => {
   const { t } = useTranslation();
   const { intlLocale } = useAppLocale();
   const { theme, toggleTheme } = useTheme();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
 
   const [profileLoading, setProfileLoading] = useState(false);
   // True once the real profile came from the server; until then unchanged fields aren't sent
@@ -488,15 +491,27 @@ export const Settings: React.FC = () => {
       render: (_: any, record: CategoryItem) => {
         if (record.isSystem) {
           return (
-            <Tooltip title={t('settings.systemCategory')}>
-              <Tag color="warning" bordered={false} style={{ margin: 0 }}>{t('settings.fixedTag')}</Tag>
-            </Tooltip>
+            <Space size="small">
+              {isAdmin && (
+                <Button
+                  type="text"
+                  aria-label={t('common.edit')}
+                  icon={<EditOutlined style={{ color: '#1890ff' }} />}
+                  onClick={() => handleOpenEditCat(record)}
+                  style={{ padding: 0 }}
+                />
+              )}
+              <Tooltip title={t('settings.systemCategory')}>
+                <Tag color="warning" bordered={false} style={{ margin: 0 }}>{t('settings.fixedTag')}</Tag>
+              </Tooltip>
+            </Space>
           );
         }
         return (
           <Space size="middle">
             <Button
               type="text"
+              aria-label={t('common.edit')}
               icon={<EditOutlined style={{ color: '#1890ff' }} />}
               onClick={() => handleOpenEditCat(record)}
               style={{ padding: 0 }}
@@ -511,6 +526,7 @@ export const Settings: React.FC = () => {
               <Button
                 type="text"
                 danger
+                aria-label={t('common.delete')}
                 icon={<DeleteOutlined />}
                 style={{ padding: 0 }}
               />

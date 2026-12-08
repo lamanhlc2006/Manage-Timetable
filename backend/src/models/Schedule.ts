@@ -166,7 +166,6 @@ ScheduleSchema.index({ category: 1 });
 ScheduleSchema.index({ tags: 1 });
 ScheduleSchema.index({ priority: 1 });
 ScheduleSchema.index({ startTime: 1, endTime: 1 });
-ScheduleSchema.index({ title: 'text', description: 'text' });
 ScheduleSchema.index({ group: 1 });
 // CAL-26: every listing/search/conflict query filters by owner + time range
 ScheduleSchema.index({ createdBy: 1, startTime: 1 });

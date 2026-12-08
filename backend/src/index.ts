@@ -11,6 +11,7 @@ import { initSocket } from './config/socket';
 import { startReminderCron } from './services/reminderCron';
 import { startGoogleSyncCron } from './services/googleCalendarService';
 import { seedTemplates } from './seeds/templateSeeds';
+import { seedCategories } from './seeds/categorySeeds';
 import { assertTokenEncryptionConfig } from './utils/crypto';
 
 // Never let a stray promise kill the process silently (OPS-10)
@@ -53,6 +54,7 @@ const startBackgroundWork = async () => {
   // Google auto-sync every 15 minutes (INT-04)
   googleSyncTask = startGoogleSyncCron();
   await seedTemplates();
+  await seedCategories();
 };
 startBackgroundWork().catch((err) => console.error('Startup error:', err));
 

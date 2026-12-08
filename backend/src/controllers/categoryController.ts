@@ -3,13 +3,7 @@ import { Schedule } from '../models/Schedule';
 import { Category } from '../models/Category';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import { handleControllerError, isValidObjectId } from '../utils/errorHandler';
-
-const DEFAULT_CATEGORIES = [
-  { name: 'Học tập', color: '#1890ff', icon: '📚', isSystem: true },
-  { name: 'Công việc', color: '#52c41a', icon: '💼', isSystem: true },
-  { name: 'Cá nhân', color: '#722ed1', icon: '👤', isSystem: true },
-  { name: 'Khác', color: '#fa8c16', icon: '🔍', isSystem: true },
-];
+import { seedCategories } from '../seeds/categorySeeds';
 
 /**
  * @desc    Get categories for user (system + custom)
@@ -27,9 +21,12 @@ export const getCategories = async (req: AuthRequest, res: Response): Promise<vo
       $or: [{ isSystem: true }, { createdBy: req.user._id }],
     }).sort({ isSystem: -1, createdAt: 1 });
 
-    // Seed defaults if no categories exist in database
+    // Fallback for environments where server startup (index.ts) has not seeded yet
     if (categories.length === 0) {
-      categories = await Category.insertMany(DEFAULT_CATEGORIES);
+      await seedCategories();
+      categories = await Category.find({
+        $or: [{ isSystem: true }, { createdBy: req.user._id }],
+      }).sort({ isSystem: -1, createdAt: 1 });
     }
 
     res.json(categories);

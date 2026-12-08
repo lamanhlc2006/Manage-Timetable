@@ -13,6 +13,7 @@ interface CategoryManagementModalProps {
   onClose: () => void;
   categories: CategoryItem[];
   onCategoryChange: () => void;
+  isAdmin?: boolean;
 }
 
 export const CategoryManagementModal: React.FC<CategoryManagementModalProps> = ({
@@ -20,6 +21,7 @@ export const CategoryManagementModal: React.FC<CategoryManagementModalProps> = (
   onClose,
   categories,
   onCategoryChange,
+  isAdmin = false,
 }) => {
   const { t } = useTranslation();
   const [newCatName, setNewCatName] = useState('');
@@ -118,55 +120,63 @@ export const CategoryManagementModal: React.FC<CategoryManagementModalProps> = (
         size="small"
         bordered
         dataSource={categories}
-        renderItem={(cat) => (
-          <List.Item
-            actions={
-              !cat.isSystem
-                ? [
-                    <Button
-                      type="link"
-                      size="small"
-                      onClick={() => handleEditInitiate(cat)}
-                      style={{ padding: 0 }}
-                    >
-                      {t('common.edit')}
-                    </Button>,
-                    <Popconfirm
-                      title={t('settings.deleteCategoryConfirm')}
-                      description={t('settings.deleteCategoryDesc')}
-                      onConfirm={() => handleDelete(cat._id)}
-                      okText={t('common.delete')}
-                      cancelText={t('common.cancel')}
-                      okButtonProps={{ danger: true }}
-                    >
-                      <Button
-                        type="link"
-                        danger
-                        size="small"
-                        style={{ padding: 0 }}
-                      >
-                        {t('common.delete')}
-                      </Button>
-                    </Popconfirm>,
-                  ]
-                : [<Tag color="default">{t('settings.systemTag')}</Tag>]
-            }
-          >
-            <Space>
-              <span style={{ fontSize: '18px' }}>{cat.icon || '📌'}</span>
-              <span
-                style={{
-                  width: '12px',
-                  height: '12px',
-                  borderRadius: '50%',
-                  backgroundColor: cat.color,
-                  display: 'inline-block',
-                }}
-              />
-              <span style={{ fontWeight: cat.isSystem ? 500 : 'normal' }}>{cat.name}</span>
-            </Space>
-          </List.Item>
-        )}
+        renderItem={(cat) => {
+          const editButton = (
+            <Button
+              key="edit"
+              type="link"
+              size="small"
+              onClick={() => handleEditInitiate(cat)}
+              style={{ padding: 0 }}
+            >
+              {t('common.edit')}
+            </Button>
+          );
+          const actions = cat.isSystem
+            ? [
+                ...(isAdmin ? [editButton] : []),
+                <Tag key="system" color="default">{t('settings.systemTag')}</Tag>,
+              ]
+            : [
+                editButton,
+                <Popconfirm
+                  key="delete"
+                  title={t('settings.deleteCategoryConfirm')}
+                  description={t('settings.deleteCategoryDesc')}
+                  onConfirm={() => handleDelete(cat._id)}
+                  okText={t('common.delete')}
+                  cancelText={t('common.cancel')}
+                  okButtonProps={{ danger: true }}
+                >
+                  <Button
+                    type="link"
+                    danger
+                    size="small"
+                    style={{ padding: 0 }}
+                  >
+                    {t('common.delete')}
+                  </Button>
+                </Popconfirm>,
+              ];
+
+          return (
+            <List.Item actions={actions}>
+              <Space>
+                <span style={{ fontSize: '18px' }}>{cat.icon || '📌'}</span>
+                <span
+                  style={{
+                    width: '12px',
+                    height: '12px',
+                    borderRadius: '50%',
+                    backgroundColor: cat.color,
+                    display: 'inline-block',
+                  }}
+                />
+                <span style={{ fontWeight: cat.isSystem ? 500 : 'normal' }}>{cat.name}</span>
+              </Space>
+            </List.Item>
+          );
+        }}
       />
     </Modal>
   );
