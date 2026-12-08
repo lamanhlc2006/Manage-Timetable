@@ -69,6 +69,28 @@ describe('T12 Template recurrence & empty guard (TPL-04, TPL-07)', () => {
     if (memoryServer) await memoryServer.stop();
   });
 
+  it('rejects repeatWeekly for templates longer than one week', async () => {
+    const longTpl = await Template.create({
+      name: 'Two Weeks',
+      category: 'Học tập',
+      isSystem: true,
+      events: [
+        { title: 'Tuần 1', dayOffset: 0, startHour: 8, startMinute: 0, endHour: 9, endMinute: 0 },
+        { title: 'Tuần 2', dayOffset: 7, startHour: 8, startMinute: 0, endHour: 9, endMinute: 0 },
+      ],
+    });
+    const res = await request(app).post(`/api/templates/${longTpl._id}/apply`).send({
+      startDate: '2026-11-16',
+      repeatWeekly: true,
+      repeatUntil: '2026-12-31',
+    });
+    expect(res.status).toBe(400);
+    expect(await Schedule.countDocuments()).toBe(0);
+
+    const once = await request(app).post(`/api/templates/${longTpl._id}/apply`).send({ startDate: '2026-11-16' });
+    expect(once.status).toBe(201);
+  });
+
   it('rejects repeatWeekly without repeatUntil via zod validation', async () => {
     const res = await request(app).post(`/api/templates/${templateId}/apply`).send({
       startDate: '2026-11-16',

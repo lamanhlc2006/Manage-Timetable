@@ -113,6 +113,12 @@ export const applyTemplate = async (req: AuthRequest, res: Response): Promise<vo
 
     let repeatEndDate: Date | undefined;
     if (repeatWeekly) {
+      // Each event becomes its own weekly series, so an event on day 7+ would repeat on top of
+      // the day-0..6 series of the same weekday from the second week on.
+      if (template.events.some((ev) => (ev.dayOffset ?? 0) >= 7)) {
+        res.status(400).json({ message: 'Chỉ lặp hằng tuần được với mẫu dài tối đa 7 ngày' });
+        return;
+      }
       if (!repeatUntil) {
         res.status(400).json({ message: 'Vui lòng chọn ngày kết thúc lặp' });
         return;

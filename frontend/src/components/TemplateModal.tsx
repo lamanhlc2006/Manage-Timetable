@@ -283,6 +283,7 @@ const TemplateModal: React.FC<TemplateModalProps> = ({ open, onClose, onApplied 
                   />
                   <Checkbox
                     checked={repeatWeekly}
+                    disabled={getTemplateDayCount(selectedTemplate.events) > 7}
                     onChange={(e) => {
                       const checked = e.target.checked;
                       setRepeatWeekly(checked);
