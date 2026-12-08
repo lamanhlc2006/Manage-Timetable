@@ -18,6 +18,7 @@ import { UpcomingEventsModal } from './UpcomingEventsModal';
 import { AppHeader } from './AppHeader';
 import { AppSidebar } from './AppSidebar';
 import { MobileBottomNav } from './MobileBottomNav';
+import { MobilePwaInstallBanner } from './PwaInstallControl';
 import {
   getWebPushSubscriptionStatus,
   requestNotificationPermission,
@@ -441,22 +442,23 @@ const CommonLayoutContent: React.FC = () => {
       <Layout
         style={{
           marginLeft: isMobile ? 0 : (collapsed ? 80 : 200),
-          paddingTop: '64px', minHeight: '100vh',
+          paddingTop: 'calc(64px + env(safe-area-inset-top, 0px))', minHeight: '100vh',
           transition: 'margin-left 0.2s cubic-bezier(0.16, 1, 0.3, 1)', overflowX: 'hidden',
         }}
       >
         <Content
           style={{
-            margin: isMobile ? '12px 8px' : '24px',
-            padding: isMobile ? '12px' : '24px',
-            marginBottom: isMobile ? '76px' : '24px',
+            margin: isMobile ? '8px 6px' : '24px',
+            padding: isMobile ? '10px' : '24px',
+            marginBottom: isMobile ? 'calc(76px + env(safe-area-inset-bottom, 0px))' : '24px',
             background: theme === 'dark' ? '#1f1f1f' : '#fff',
             borderRadius: '12px',
             boxShadow: theme === 'dark' ? 'none' : '0 4px 12px rgba(0, 0, 0, 0.05)',
             border: theme === 'dark' ? '1px solid #303030' : 'none',
-            minHeight: 280, overflowY: 'auto',
+            minHeight: 280, overflowY: 'auto', overflowX: 'hidden',
           }}
         >
+          <MobilePwaInstallBanner isMobile={isMobile} />
           <Outlet />
         </Content>
       </Layout>

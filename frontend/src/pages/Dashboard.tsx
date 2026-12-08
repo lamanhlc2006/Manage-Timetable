@@ -18,6 +18,7 @@ import { ScheduleCalendar } from '../components/ScheduleCalendar';
 import { useTranslation } from 'react-i18next';
 import { mergeFilters } from '../utils/filters';
 import { useAuth } from '../context/AuthContext';
+import { useIsMobile } from '../utils/useIsMobile';
 
 /** A socket echo of our own change arrives right after we already reloaded — skip it (CAL-09). */
 const OWN_CHANGE_ECHO_MS = 1500;
@@ -39,6 +40,7 @@ export const Dashboard: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const isMobile = useIsMobile();
   const isAdmin = user?.role === 'admin';
   const [loading, setLoading] = useState(true);
   const [schedules, setSchedules] = useState<ScheduleEvent[]>([]);
@@ -212,7 +214,11 @@ export const Dashboard: React.FC = () => {
 
   return (
     <div>
-      <Card variant="borderless" style={{ borderRadius: '12px', boxShadow: '0 4px 20px rgba(0,0,0,0.05)' }}>
+      <Card
+        variant="borderless"
+        style={{ borderRadius: '12px', boxShadow: '0 4px 20px rgba(0,0,0,0.05)' }}
+        styles={{ body: { padding: isMobile ? 10 : 24 } }}
+      >
         {/* Group Selector */}
         {groups.length > 0 && (
           <div style={{ marginBottom: 12 }}>
@@ -223,8 +229,8 @@ export const Dashboard: React.FC = () => {
               <Select
                 value={activeGroupId}
                 onChange={handleGroupChange}
-                style={{ minWidth: 200, borderRadius: 6 }}
-                size="small"
+                style={{ minWidth: isMobile ? 160 : 200, maxWidth: '100%', borderRadius: 6 }}
+                size={isMobile ? 'middle' : 'small'}
               >
                 <Select.Option value="personal">
                   <Space><UserOutlined /> {t('group.personalCalendar', 'Lịch cá nhân')}</Space>

@@ -19,11 +19,14 @@ import { CategoriesTab } from './settings/CategoriesTab';
 import { TagsTab } from './settings/TagsTab';
 import { NotificationsTab } from './settings/NotificationsTab';
 import { GoogleSyncTab } from './settings/GoogleSyncTab';
+import { EmailVerificationNotice } from '../components/EmailVerificationNotice';
+import { useIsMobile } from '../utils/useIsMobile';
 
 const { Title, Paragraph } = Typography;
 
 export const Settings: React.FC = () => {
   const { t } = useTranslation();
+  const isMobile = useIsMobile();
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
 
@@ -53,7 +56,12 @@ export const Settings: React.FC = () => {
         setProfileLoaded(true);
         try {
           const cached = JSON.parse(localStorage.getItem('user') || '{}');
-          localStorage.setItem('user', JSON.stringify({ ...cached, ...serverProfile }));
+          const nextUser = { ...cached, ...serverProfile };
+          if (!serverProfile.pendingEmail) {
+            delete nextUser.pendingEmail;
+          }
+          localStorage.setItem('user', JSON.stringify(nextUser));
+          window.dispatchEvent(new CustomEvent('auth:profile-updated', { detail: nextUser }));
         } catch {
           // ignore cache write errors
         }
@@ -158,6 +166,7 @@ export const Settings: React.FC = () => {
 
   return (
     <div style={{ maxWidth: '640px', margin: '0 auto', padding: '12px 0' }}>
+      <EmailVerificationNotice />
       <div style={{ marginBottom: '20px' }}>
         <Title level={3} style={{ margin: 0 }}>
           {t('settings.title')}
@@ -173,6 +182,7 @@ export const Settings: React.FC = () => {
           borderRadius: '12px',
           boxShadow: '0 4px 20px rgba(0,0,0,0.05)',
         }}
+        styles={{ body: { padding: isMobile ? 12 : 24 } }}
       >
         <Tabs defaultActiveKey={initialTab} items={tabsItems} />
       </Card>

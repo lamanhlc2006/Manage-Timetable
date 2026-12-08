@@ -168,17 +168,90 @@ describe('AUTH-09: profile partial validation & email verification', () => {
       .mockResolvedValueOnce(userDoc) // token lookup
       .mockResolvedValueOnce(null); // duplicate check
 
-    const verifyRes = await request(app).get(`/api/auth/verify-email?token=${encodeURIComponent(rawToken)}`);
-    expect(verifyRes.status).toBe(200);
-    expect(verifyRes.body.email).toBe('new@example.com');
+    const verifyJsonRes = await request(app)
+      .get(`/api/auth/verify-email?token=${encodeURIComponent(rawToken)}`)
+      .set('Accept', 'application/json');
+    expect(verifyJsonRes.status).toBe(200);
+    expect(verifyJsonRes.body.email).toBe('new@example.com');
     expect(userDoc.email).toBe('new@example.com');
     expect(userDoc.pendingEmail).toBeUndefined();
     expect(userDoc.emailVerificationToken).toBeUndefined();
   });
 
-  it('rejects an invalid or expired verification token with 400', async () => {
+  it('redirects browser clicks on GET /verify-email to frontend /settings?email_verified=success|invalid|taken while preserving JSON for Accept: application/json', async () => {
+    const app = buildAuthApp();
+    const rawToken = 'valid-browser-token';
+    const userDoc: any = {
+      _id: USER_ID,
+      username: 'lan',
+      email: 'old@example.com',
+      pendingEmail: 'verified@example.com',
+      emailVerificationToken: hashToken(rawToken),
+      emailVerificationExpires: new Date(Date.now() + 60_000),
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+
+    const prevNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      (User.findOne as jest.Mock)
+        .mockResolvedValueOnce(userDoc)
+        .mockResolvedValueOnce(null);
+
+      const okRedirect = await request(app)
+        .get(`/api/auth/verify-email?token=${rawToken}`)
+        .set('Accept', 'text/html,application/xhtml+xml');
+      expect(okRedirect.status).toBe(302);
+      expect(okRedirect.headers.location).toBe('/settings?email_verified=success');
+      expect(userDoc.email).toBe('verified@example.com');
+
+      // Invalid / missing token redirects to invalid for browser, 400 JSON for API
+      (User.findOne as jest.Mock).mockResolvedValueOnce(null);
+      const badRedirect = await request(app)
+        .get('/api/auth/verify-email?token=bad-token')
+        .set('Accept', 'text/html');
+      expect(badRedirect.status).toBe(302);
+      expect(badRedirect.headers.location).toBe('/settings?email_verified=invalid');
+
+      const missingTokenRedirect = await request(app).get('/api/auth/verify-email');
+      expect(missingTokenRedirect.status).toBe(302);
+      expect(missingTokenRedirect.headers.location).toBe('/settings?email_verified=invalid');
+
+      // Taken email clears pending fields and redirects to taken (or 409 JSON)
+      const takenDoc: any = {
+        _id: USER_ID,
+        email: 'old@example.com',
+        pendingEmail: 'taken@example.com',
+        emailVerificationToken: hashToken('taken-tok'),
+        save: jest.fn().mockResolvedValue(undefined),
+      };
+      (User.findOne as jest.Mock)
+        .mockResolvedValueOnce(takenDoc)
+        .mockResolvedValueOnce({ _id: 'other-user' });
+      const takenRedirect = await request(app)
+        .get('/api/auth/verify-email?token=taken-tok')
+        .set('Accept', 'text/html');
+      expect(takenRedirect.status).toBe(302);
+      expect(takenRedirect.headers.location).toBe('/settings?email_verified=taken');
+      expect(takenDoc.pendingEmail).toBeUndefined();
+
+      (User.findOne as jest.Mock)
+        .mockResolvedValueOnce({ ...takenDoc, pendingEmail: 'taken@example.com', save: jest.fn().mockResolvedValue(undefined) })
+        .mockResolvedValueOnce({ _id: 'other-user' });
+      const takenJson = await request(app)
+        .get('/api/auth/verify-email?token=taken-tok')
+        .set('Accept', 'application/json');
+      expect(takenJson.status).toBe(409);
+    } finally {
+      process.env.NODE_ENV = prevNodeEnv;
+    }
+  });
+
+  it('rejects an invalid or expired verification token with 400 when Accept: application/json', async () => {
     (User.findOne as jest.Mock).mockResolvedValueOnce(null);
-    const res = await request(buildAuthApp()).get('/api/auth/verify-email?token=bad-token');
+    const res = await request(buildAuthApp())
+      .get('/api/auth/verify-email?token=bad-token')
+      .set('Accept', 'application/json');
     expect(res.status).toBe(400);
   });
 });

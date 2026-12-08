@@ -3,7 +3,7 @@
 Agent code làm **đúng 1 task mỗi lần chạy**: task đầu tiên còn `[ ]` từ trên xuống. Quy trình chi tiết: [AGENTS.md](AGENTS.md).
 Chi tiết từng mã lỗi: `docs/analysis/NN_*.md` (cột số `NN` ghi bên cạnh).
 
-**Nhánh đợt hiện tại:** `fix/batch-03` (tách từ `main`, đợt 3). Đợt 1 (PR #2) và đợt 2 (PR #3) đã merge vào `main`.
+**Nhánh đợt hiện tại:** `fix/batch-04` (tách từ `main`, đợt 4). Đợt 1 (PR #2), đợt 2 (PR #3) và đợt 3 (PR #4) đã merge vào `main`.
 
 Ký hiệu: `[ ]` chưa làm · `[x]` đã commit trên máy · `[~]` làm một phần / bị chặn (ghi lý do ngay dưới).
 
@@ -37,10 +37,11 @@ Ký hiệu: `[ ]` chưa làm · `[x]` đã commit trên máy · `[~]` làm một
 Hướng đã chọn: 1 server (backend + frontend cùng domain) + MongoDB Atlas; điện thoại dùng PWA (cài lên màn hình chính), Android có thể đóng gói thêm bằng Capacitor.
 Việc tạo tài khoản Atlas / hosting do người dùng tự làm, agent chỉ chuẩn bị code + hướng dẫn.
 
-- [ ] **T16** · Chuẩn bị deploy cùng origin — backend phục vụ luôn `frontend/dist` (cookie httpOnly chạy được trên điện thoại, không cần CORS), `app.set('trust proxy', 1)`, cookie `secure` + `sameSite` đúng khi production, script build/start gộp ở root, `.env.example` đủ biến, mục "Triển khai" trong `README.md` (Atlas + hosting, chuyển dữ liệu bằng `mongodump`/`mongorestore`).
-- [ ] **T17** · Nhắc lịch khi server ngủ — thêm endpoint `POST /api/cron/reminders` bảo vệ bằng secret header (`CRON_SECRET`) chạy đúng logic `reminderCron`; cron nội bộ bật/tắt bằng env. Có test.
-- [ ] **T18** · PWA trên điện thoại — icon PNG 192/512 + maskable + `apple-touch-icon`, bỏ khoá `portrait`, meta iOS (`apple-mobile-web-app-*`), nút/hướng dẫn "Cài ứng dụng" (Android `beforeinstallprompt`, iOS hướng dẫn Share → Thêm vào MH chính). Phần trùng `PWA-10` (T14) đã làm thì bỏ qua.
-- [ ] **T19** · Giao diện mobile — rà các màn chính ở 375 px (lịch, form sự kiện, chi tiết, cài đặt, nhóm, thống kê): không tràn ngang, nút đủ lớn, safe-area, điều hướng dưới cho mobile. Phần trùng `CAL-11` (T07) đã làm thì bỏ qua.
+- [x] **T16** · Chuẩn bị deploy cùng origin — backend phục vụ luôn `frontend/dist` (cookie httpOnly chạy được trên điện thoại, không cần CORS), `app.set('trust proxy', 1)`, cookie `secure` + `sameSite` đúng khi production, script build/start gộp ở root, chỉnh CSP của `helmet` cho frontend (Google Fonts, socket.io, `sw.js`), `.env.example` đủ biến, mục "Triển khai" trong `README.md` (Atlas + hosting, chuyển dữ liệu bằng `mongodump`/`mongorestore`).
+- [x] **T16b** · (thêm khi review T16) Link xác minh email — `GET /api/auth/verify-email` đang trả JSON thô cho người bấm link trong email. Đổi sang redirect về trang frontend (vd `/settings?email_verified=success|invalid|taken`), frontend đọc query hiện thông báo (i18n vi/en) rồi xoá query. Giữ JSON khi request có `Accept: application/json`. Có test BE + FE.
+- [x] **T17** · Nhắc lịch khi server ngủ — thêm endpoint `POST /api/cron/reminders` bảo vệ bằng secret header (`CRON_SECRET`) chạy đúng logic `reminderCron`; cron nội bộ bật/tắt bằng env. Có test.
+- [x] **T18** · PWA trên điện thoại — (icon PNG, maskable, `apple-touch-icon`, bỏ khoá `portrait` đã xong ở T14) meta iOS (`apple-mobile-web-app-*`), nút/hướng dẫn "Cài ứng dụng" (Android `beforeinstallprompt`, iOS hướng dẫn Share → Thêm vào MH chính). Phần trùng `PWA-10` (T14) đã làm thì bỏ qua.
+- [x] **T19** · Giao diện mobile — rà các màn chính ở 375 px (lịch, form sự kiện, chi tiết, cài đặt, nhóm, thống kê): không tràn ngang, nút đủ lớn, safe-area, điều hướng dưới cho mobile. Phần trùng `CAL-11` (T07) đã làm thì bỏ qua.
 - [ ] **T20** · (Tuỳ chọn) App Android bằng Capacitor — thư mục `mobile/`, `server.url` trỏ domain đã deploy (giữ cookie cùng origin), hướng dẫn build APK cài tay trong `README.md`. Chỉ làm khi đã có domain thật.
 
 ## Sau đợt 4

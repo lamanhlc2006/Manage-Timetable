@@ -158,22 +158,55 @@ export const runReminderTick = async (now: Date = new Date()): Promise<number> =
   return sent;
 };
 
+let activeReminderRun: Promise<number> | null = null;
+
+/**
+ * Returns whether the built-in minute-by-minute reminder cron should run.
+ * Defaults to true; set ENABLE_INTERNAL_CRON=false when triggering reminders externally.
+ */
+export const isInternalCronEnabled = (
+  env: Record<string, string | undefined> = process.env
+): boolean => {
+  const raw = env.ENABLE_INTERNAL_CRON?.trim().toLowerCase();
+  if (!raw) return true;
+  return raw !== 'false';
+};
+
+/**
+ * Runs a single reminder tick guarded by an in-process mutex so overlapping
+ * internal ticks and external HTTP cron triggers do not run simultaneously.
+ */
+export const runReminderJob = async (): Promise<{ sent: number; skipped: boolean }> => {
+  if (activeReminderRun) {
+    return { sent: 0, skipped: true };
+  }
+  const run = runReminderTick();
+  activeReminderRun = run;
+  try {
+    const sent = await run;
+    return { sent, skipped: false };
+  } finally {
+    if (activeReminderRun === run) {
+      activeReminderRun = null;
+    }
+  }
+};
+
 export const startReminderCron = () => {
-  let isRunning = false;
+  if (!isInternalCronEnabled()) {
+    console.log('ℹ️ Internal reminder cron disabled (ENABLE_INTERNAL_CRON=false)');
+    return null;
+  }
 
   // Run every minute: '* * * * *'. Returns the task so shutdown can stop it.
   return cron.schedule('* * * * *', async () => {
-    if (isRunning) {
-      console.warn('⚠️ Reminder cron: previous run still in progress, skipping this tick');
-      return;
-    }
-    isRunning = true;
     try {
-      await runReminderTick();
+      const { skipped } = await runReminderJob();
+      if (skipped) {
+        console.warn('⚠️ Reminder cron: previous run still in progress, skipping this tick');
+      }
     } catch (error) {
       console.error('Error running reminder cron job:', error);
-    } finally {
-      isRunning = false;
     }
   });
 };

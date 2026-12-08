@@ -18,6 +18,7 @@ import { fetchFocusStats, FocusStats } from '../services/focusService';
 import { fetchAdvancedAnalytics, AdvancedAnalytics } from '../services/analyticsService';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../context/ThemeContext';
+import { useIsMobile } from '../utils/useIsMobile';
 
 dayjs.extend(isoWeek);
 
@@ -33,6 +34,7 @@ const ALL_DAYS_BACK = 365;
 
 export const Analytics: React.FC = () => {
   const { t } = useTranslation();
+  const isMobile = useIsMobile();
   const { token } = theme.useToken();
   const { theme: mode } = useTheme();
   const chartTheme = mode === 'dark' ? 'classicDark' : 'classic';
@@ -190,9 +192,11 @@ export const Analytics: React.FC = () => {
   // KPI cards use theme colours so they stay readable in dark mode (UI-01)
   const kpiCard = (bg: string): React.CSSProperties => ({ background: bg, borderRadius: 10 });
   const chartCard: React.CSSProperties = { borderRadius: 10, boxShadow: token.boxShadowTertiary };
+  const cardBodyStyle = { body: { padding: isMobile ? 12 : 24 } };
+  const chartHeight = isMobile ? 240 : 300;
 
   return (
-    <div style={{ padding: '4px' }}>
+    <div style={{ padding: isMobile ? 0 : '4px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <Title level={3} style={{ margin: 0 }}>
@@ -201,7 +205,12 @@ export const Analytics: React.FC = () => {
           <Text type="secondary">{t('analytics.subtitle')}</Text>
         </div>
 
-        <Radio.Group value={timeFilter} onChange={(e) => setTimeFilter(e.target.value)} buttonStyle="solid">
+        <Radio.Group
+          value={timeFilter}
+          onChange={(e) => setTimeFilter(e.target.value)}
+          buttonStyle="solid"
+          style={{ display: 'flex', flexWrap: 'wrap', maxWidth: '100%' }}
+        >
           <Radio.Button value="7days">{t('analytics.7days')}</Radio.Button>
           <Radio.Button value="30days">{t('analytics.30days')}</Radio.Button>
           <Radio.Button value="all">{t('analytics.lastYear')}</Radio.Button>
@@ -267,11 +276,11 @@ export const Analytics: React.FC = () => {
           {/* Schedule Charts Row */}
           <Row gutter={[16, 16]} style={{ marginBottom: 32 }}>
             <Col xs={24} lg={12}>
-              <Card title={t('analytics.weeklyDistribution')} variant="borderless" style={chartCard}>
+              <Card title={t('analytics.weeklyDistribution')} variant="borderless" style={chartCard} styles={cardBodyStyle}>
                 {stats.totalCount === 0 ? (
                   <Empty description={t('analytics.noData')} />
                 ) : (
-                  <div style={{ height: 300 }}>
+                  <div style={{ height: chartHeight, width: '100%', overflow: 'hidden' }}>
                     <Column {...singleColumn(stats.weeklyColumnData, token.colorPrimary)} />
                   </div>
                 )}
@@ -279,11 +288,11 @@ export const Analytics: React.FC = () => {
             </Col>
 
             <Col xs={24} lg={12}>
-              <Card title={t('analytics.completedHoursWeekly')} variant="borderless" style={chartCard}>
+              <Card title={t('analytics.completedHoursWeekly')} variant="borderless" style={chartCard} styles={cardBodyStyle}>
                 {stats.completedCount === 0 ? (
                   <Empty description={t('analytics.noData')} />
                 ) : (
-                  <div style={{ height: 300 }}>
+                  <div style={{ height: chartHeight, width: '100%', overflow: 'hidden' }}>
                     <Column {...singleColumn(stats.completedWeeklyColumnData, token.colorSuccess)} />
                   </div>
                 )}
@@ -293,7 +302,7 @@ export const Analytics: React.FC = () => {
 
           {/* === Advanced Analytics Section === */}
           <Divider orientation="left" style={{ margin: '24px 0 16px 0' }}>
-            <Title level={4} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, color: token.colorPrimary }}>
+            <Title level={4} style={{ margin: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: isMobile ? 16 : undefined, color: token.colorPrimary }}>
               <HeatMapOutlined /> {t('analytics.advancedTitle')}
             </Title>
           </Divider>
@@ -301,11 +310,11 @@ export const Analytics: React.FC = () => {
 
           <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
             <Col xs={24} lg={16}>
-              <Card title={t('analytics.categoryByWeek')} variant="borderless" style={chartCard}>
+              <Card title={t('analytics.categoryByWeek')} variant="borderless" style={chartCard} styles={cardBodyStyle}>
                 {!advancedData || advancedData.categoryDistribution.length === 0 ? (
                   <Empty description={t('analytics.noData')} />
                 ) : (
-                  <div style={{ height: 320 }}>
+                  <div style={{ height: isMobile ? 250 : 320, width: '100%', overflow: 'hidden' }}>
                     <Column {...categoryByWeekConfig} />
                   </div>
                 )}
@@ -313,7 +322,7 @@ export const Analytics: React.FC = () => {
             </Col>
 
             <Col xs={24} lg={8}>
-              <Card title={t('analytics.completionKPI')} variant="borderless" style={{ ...chartCard, height: '100%' }}>
+              <Card title={t('analytics.completionKPI')} variant="borderless" style={{ ...chartCard, height: '100%' }} styles={cardBodyStyle}>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, paddingTop: 20 }}>
                   <Progress
                     type="dashboard"
@@ -339,11 +348,11 @@ export const Analytics: React.FC = () => {
 
           <Row gutter={[16, 16]} style={{ marginBottom: 32 }}>
             <Col xs={24} lg={12}>
-              <Card title={t('analytics.weeklyTrend')} variant="borderless" style={chartCard}>
+              <Card title={t('analytics.weeklyTrend')} variant="borderless" style={chartCard} styles={cardBodyStyle}>
                 {!advancedData || advancedData.completionTrend.length === 0 ? (
                   <Empty description={t('analytics.noData')} />
                 ) : (
-                  <div style={{ height: 300 }}>
+                  <div style={{ height: chartHeight, width: '100%', overflow: 'hidden' }}>
                     <Line {...trendConfig} />
                   </div>
                 )}
@@ -351,7 +360,7 @@ export const Analytics: React.FC = () => {
             </Col>
 
             <Col xs={24} lg={12}>
-              <Card title={t('analytics.busyHeatmap')} variant="borderless" style={chartCard}>
+              <Card title={t('analytics.busyHeatmap')} variant="borderless" style={chartCard} styles={cardBodyStyle}>
                 {!advancedData || advancedData.heatmapData.length === 0 ? (
                   <Empty description={t('analytics.noData')} />
                 ) : (
@@ -409,7 +418,7 @@ export const Analytics: React.FC = () => {
 
           {/* Pomodoro Focus Analytics Section */}
           <Divider orientation="left" style={{ margin: '24px 0 16px 0' }}>
-            <Title level={4} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, color: token.colorError }}>
+            <Title level={4} style={{ margin: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: isMobile ? 16 : undefined, color: token.colorError }}>
               <FireOutlined /> {t('analytics.pomodoroTitle')}
             </Title>
           </Divider>
@@ -452,11 +461,11 @@ export const Analytics: React.FC = () => {
 
           <Row gutter={[16, 16]}>
             <Col xs={24} lg={12}>
-              <Card title={t('analytics.focusCategoryDistribution')} variant="borderless" style={chartCard}>
+              <Card title={t('analytics.focusCategoryDistribution')} variant="borderless" style={chartCard} styles={cardBodyStyle}>
                 {!focusStats || focusStats.categoryBreakdown.length === 0 ? (
                   <Empty description={t('analytics.noFocusData')} />
                 ) : (
-                  <div style={{ height: 280 }}>
+                  <div style={{ height: isMobile ? 240 : 280, width: '100%', overflow: 'hidden' }}>
                     <Pie {...focusPieConfig} />
                   </div>
                 )}
@@ -464,7 +473,7 @@ export const Analytics: React.FC = () => {
             </Col>
 
             <Col xs={24} lg={12}>
-              <Card title={t('analytics.focusDetailTable')} variant="borderless" style={chartCard}>
+              <Card title={t('analytics.focusDetailTable')} variant="borderless" style={chartCard} styles={cardBodyStyle}>
                 {!focusStats || focusStats.categoryBreakdown.length === 0 ? (
                   <Empty description={t('analytics.noFocusData')} />
                 ) : (

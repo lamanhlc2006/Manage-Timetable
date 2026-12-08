@@ -15,6 +15,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { LanguageSelector } from './LanguageSelector';
 import { NotificationPopover } from './NotificationPopover';
+import { MobilePwaMenuAction } from './PwaInstallControl';
 import { NotificationItem } from '../services/notificationService';
 import { formatPomodoroTime, PomodoroMode } from '../context/PomodoroContext';
 
@@ -111,8 +112,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               display: 'inline-flex',
               alignItems: 'center',
               gap: '4px',
-              height: isMobile ? 28 : 32,
-              padding: isMobile ? '0 8px' : '0 12px',
+              height: isMobile ? 36 : 32,
+              padding: isMobile ? '0 10px' : '0 12px',
               borderColor: accentColor,
               color: accentColor,
               fontFamily: 'monospace',
@@ -144,7 +145,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            ...(isMobile ? { width: 32, height: 32 } : {}),
+            ...(isMobile ? { width: 40, height: 40 } : {}),
           }}
         />
       </Tooltip>
@@ -152,7 +153,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   };
 
   const mobileUserPopoverContent = (
-    <div style={{ width: 220, padding: '4px' }}>
+    <div style={{ width: 'min(240px, calc(100vw - 32px))', padding: '4px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', paddingBottom: '10px', borderBottom: '1px solid var(--app-border-secondary)', marginBottom: '10px' }}>
         <Avatar style={{ backgroundColor: '#1890ff' }} icon={<UserOutlined />} size="default" />
         <div style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
@@ -191,6 +192,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </Button>
         </div>
 
+        <MobilePwaMenuAction />
+
         <div style={{ paddingTop: '10px', borderTop: '1px solid var(--app-border-secondary)', marginTop: '2px' }}>
           <Popconfirm title={t('nav.logoutConfirm')} onConfirm={onLogout} okText={t('nav.logout')} cancelText={t('common.cancel')} placement="bottomRight">
             <Button type="primary" danger ghost icon={<LogoutOutlined />} block size="small" style={{ borderRadius: '6px' }}>
@@ -205,10 +208,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   return (
     <Header
       style={{
-        position: 'fixed', top: 0, left: 0, right: 0, width: '100%', height: '64px', zIndex: 1000,
+        position: 'fixed', top: 0, left: 0, right: 0, width: '100%',
+        height: 'calc(64px + env(safe-area-inset-top, 0px))',
+        paddingTop: 'env(safe-area-inset-top, 0px)',
+        paddingLeft: isMobile ? 'max(12px, env(safe-area-inset-left, 0px))' : '24px',
+        paddingRight: isMobile ? 'max(12px, env(safe-area-inset-right, 0px))' : '24px',
+        zIndex: 1000,
         background: theme === 'dark' ? 'rgba(31, 31, 31, 0.75)' : 'rgba(255, 255, 255, 0.75)',
         backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)',
-        padding: isMobile ? '0 12px' : '0 24px',
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         boxShadow: isScrolled ? '0 4px 20px rgba(0, 0, 0, 0.08)' : (theme === 'dark' ? 'none' : '0 1px 4px rgba(0,21,41,.05)'),
         borderBottom: theme === 'dark' ? '1px solid #303030' : '1px solid var(--app-border-secondary)',
@@ -241,9 +248,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             />
 
             <Popover content={mobileUserPopoverContent} trigger="click" placement="bottomRight">
-              <div style={{ cursor: 'pointer', padding: '2px' }}>
+              <Button
+                type="text"
+                shape="circle"
+                aria-label={t('nav.userMenu')}
+                style={{ width: 40, height: 40, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+              >
                 <Avatar style={{ backgroundColor: '#1890ff' }} icon={<UserOutlined />} size="small" />
-              </div>
+              </Button>
             </Popover>
           </>
         ) : (

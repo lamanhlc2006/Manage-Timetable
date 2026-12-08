@@ -50,7 +50,9 @@
     "language": "Language",
     "reminder": "⏰ Reminder",
     "theme": "Theme",
-    "viewDetails": "View details"
+    "viewDetails": "View details",
+    "mobileNav": "Mobile navigation",
+    "userMenu": "Account menu"
   },
   "auth": {
     "login": "Sign In",
@@ -451,7 +453,10 @@
     "googleSyncError": "Error syncing Google Calendar",
     "offlineChangePasswordSuccess": "Password changed successfully (Offline Mode)",
     "emailVerificationSent": "Verification email sent to {{email}}. Please check your inbox to confirm your new email.",
-    "pendingEmailNotice": "Pending email verification: {{email}}"
+    "pendingEmailNotice": "Pending email verification: {{email}}",
+    "emailVerifiedSuccess": "New email verified successfully!",
+    "emailVerifiedInvalid": "Email verification link is invalid or has expired.",
+    "emailVerifiedTaken": "This email address is already in use by another account."
   },
   "userMgmt": {
     "title": "User Management (Admin)",
@@ -670,5 +675,19 @@
   "offline": {
     "syncFailed": "{{count}} offline changes could not be saved (e.g. schedule conflict): {{items}}",
     "syncSuccess": "Synced {{count}} offline changes automatically!"
+  },
+  "pwa": {
+    "installApp": "Install app",
+    "installBannerTitle": "Install Timetable on your phone for quick app-like access",
+    "installSettingsTitle": "Install App (PWA)",
+    "installSettingsDesc": "Add this app to your home screen for fast launch and offline schedule access.",
+    "installedBadge": "Running as an installed app",
+    "iosGuideButton": "How to install on iOS",
+    "iosGuideTitle": "Install app on iPhone / iPad",
+    "iosStep1": "1. Tap the Share button in Safari's toolbar.",
+    "iosStep2": "2. Scroll down and tap \"Add to Home Screen\".",
+    "iosStep3": "3. Tap \"Add\" in the top-right corner to finish.",
+    "iosGuideGotIt": "Got it",
+    "manualInstallHint": "Open your browser menu (⋮ or Share) and choose \"Install app\" or \"Add to Home Screen\"."
   }
 }

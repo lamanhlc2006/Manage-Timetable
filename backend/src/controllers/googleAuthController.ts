@@ -13,18 +13,19 @@ import {
   OAUTH_NONCE_COOKIE,
   OAUTH_STATE_TTL_SECONDS,
 } from '../utils/oauthState';
+import { getCookieSecurityOptions, getFrontendBaseUrl } from '../utils/cookies';
 
-// Nonce cookie is scoped to the Google routes. SameSite must stay 'lax' (not 'strict')
-// so the browser still sends it on the top-level redirect back from accounts.google.com.
-const nonceCookieOptions = () => ({
-  httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: 'lax' as const,
-  path: '/api/auth/google',
-});
-
-const getFrontendUrl = (): string =>
-  process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',')[0] : 'http://localhost:5173';
+// Nonce cookie is scoped to the Google routes. SameSite must stay 'lax' (or 'none',
+// never 'strict') so the browser still sends it on the top-level redirect back from Google.
+const nonceCookieOptions = (req?: AuthRequest) => {
+  const { httpOnly, secure, sameSite } = getCookieSecurityOptions(req);
+  return {
+    httpOnly,
+    secure,
+    sameSite: sameSite === 'strict' ? ('lax' as const) : sameSite,
+    path: '/api/auth/google',
+  };
+};
 
 /**
  * @desc    Get Google OAuth2 Authorization URL
@@ -40,7 +41,7 @@ export const getGoogleAuthUrl = async (req: AuthRequest, res: Response): Promise
 
     const { state, nonce } = createOAuthState(req.user._id.toString());
     const url = generateGoogleAuthUrl(state);
-    res.cookie(OAUTH_NONCE_COOKIE, nonce, { ...nonceCookieOptions(), maxAge: OAUTH_STATE_TTL_SECONDS * 1000 });
+    res.cookie(OAUTH_NONCE_COOKIE, nonce, { ...nonceCookieOptions(req), maxAge: OAUTH_STATE_TTL_SECONDS * 1000 });
     res.json({ url });
   } catch (error: any) {
     handleControllerError(res, error, 'Get Google Auth URL error');
@@ -56,7 +57,7 @@ export const googleCallback = async (req: AuthRequest, res: Response): Promise<v
   const { code, state } = req.query;
   const nonce = req.cookies?.[OAUTH_NONCE_COOKIE];
   // One-shot: the nonce is consumed whatever the outcome
-  res.clearCookie(OAUTH_NONCE_COOKIE, nonceCookieOptions());
+  res.clearCookie(OAUTH_NONCE_COOKIE, nonceCookieOptions(req));
 
   if (typeof code !== 'string' || typeof state !== 'string' || !code || !state) {
     res.status(400).send('Invalid OAuth callback parameters');
@@ -68,16 +69,16 @@ export const googleCallback = async (req: AuthRequest, res: Response): Promise<v
     userId = verifyOAuthState(state, nonce);
   } catch (error: any) {
     console.warn('Rejected Google OAuth callback: invalid state', error?.message);
-    res.redirect(`${getFrontendUrl()}/settings?google_sync=error`);
+    res.redirect(`${getFrontendBaseUrl()}/settings?google_sync=error`);
     return;
   }
 
   try {
     await handleGoogleOAuthCallback(code, userId);
-    res.redirect(`${getFrontendUrl()}/settings?google_sync=success`);
+    res.redirect(`${getFrontendBaseUrl()}/settings?google_sync=success`);
   } catch (error: any) {
     console.error('Google OAuth callback error:', error);
-    res.redirect(`${getFrontendUrl()}/settings?google_sync=error`);
+    res.redirect(`${getFrontendBaseUrl()}/settings?google_sync=error`);
   }
 };
 

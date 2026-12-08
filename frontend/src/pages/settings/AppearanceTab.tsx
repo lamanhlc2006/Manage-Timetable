@@ -3,6 +3,7 @@ import { Typography, Radio } from 'antd';
 import { SunOutlined, MoonOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { LanguageSelector } from '../../components/LanguageSelector';
+import { SettingsPwaInstallSection } from '../../components/PwaInstallControl';
 import { useTheme } from '../../context/ThemeContext';
 
 const { Text } = Typography;
@@ -35,6 +36,8 @@ export const AppearanceTab: React.FC = () => {
           </Radio.Button>
         </Radio.Group>
       </div>
+
+      <SettingsPwaInstallSection />
     </div>
   );
 };

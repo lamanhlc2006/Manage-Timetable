@@ -4,6 +4,7 @@ import { UserOutlined, LockOutlined, MailOutlined, ScheduleOutlined } from '@ant
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { LanguageSelector } from '../components/LanguageSelector';
+import { EmailVerificationNotice } from '../components/EmailVerificationNotice';
 import api from '../services/api';
 
 // Quick demo login: dev builds only, credentials from frontend/.env.local (AUTH-01/07).
@@ -139,6 +140,7 @@ export const Login: React.FC = () => {
         }}
         styles={{ body: { padding: '32px 24px', position: 'relative' } }}
       >
+        <EmailVerificationNotice />
         <div style={{ position: 'absolute', top: 16, right: 16 }}>
           <LanguageSelector size="small" />
         </div>

@@ -50,7 +50,9 @@
     "language": "Ngôn ngữ",
     "reminder": "⏰ Nhắc nhở",
     "theme": "Giao diện",
-    "viewDetails": "Xem chi tiết"
+    "viewDetails": "Xem chi tiết",
+    "mobileNav": "Điều hướng di động",
+    "userMenu": "Menu tài khoản"
   },
   "auth": {
     "login": "Đăng nhập",
@@ -451,7 +453,10 @@
     "googleSyncError": "Lỗi khi đồng bộ Google Calendar",
     "offlineChangePasswordSuccess": "Đổi mật khẩu thành công (Offline Mode)",
     "emailVerificationSent": "Đã gửi email xác minh tới {{email}}. Vui lòng kiểm tra hộp thư để hoàn tất đổi email.",
-    "pendingEmailNotice": "Đang chờ xác minh email mới: {{email}}"
+    "pendingEmailNotice": "Đang chờ xác minh email mới: {{email}}",
+    "emailVerifiedSuccess": "Xác minh email mới thành công!",
+    "emailVerifiedInvalid": "Liên kết xác minh email không hợp lệ hoặc đã hết hạn.",
+    "emailVerifiedTaken": "Email này đã được sử dụng bởi tài khoản khác."
   },
   "userMgmt": {
     "title": "Quản Lý Người Dùng (Admin)",
@@ -670,5 +675,19 @@
   "offline": {
     "syncFailed": "{{count}} thay đổi tạo khi ngoại tuyến không lưu được (ví dụ trùng lịch): {{items}}",
     "syncSuccess": "Đã tự động đồng bộ {{count}} tác vụ được tạo/sửa khi ngoại tuyến!"
+  },
+  "pwa": {
+    "installApp": "Cài ứng dụng",
+    "installBannerTitle": "Cài Timetable lên điện thoại để mở nhanh như app",
+    "installSettingsTitle": "Cài đặt ứng dụng (PWA)",
+    "installSettingsDesc": "Cài ứng dụng lên màn hình chính để truy cập nhanh và xem lịch khi mất mạng.",
+    "installedBadge": "Đang chạy ở chế độ ứng dụng đã cài đặt",
+    "iosGuideButton": "Hướng dẫn cài trên iOS",
+    "iosGuideTitle": "Cài ứng dụng lên iPhone / iPad",
+    "iosStep1": "1. Nhấn nút Chia sẻ (Share) ở thanh công cụ trình duyệt Safari.",
+    "iosStep2": "2. Cuộn xuống và chọn \"Thêm vào MH chính\" (Add to Home Screen).",
+    "iosStep3": "3. Nhấn \"Thêm\" (Add) ở góc trên bên phải để hoàn tất.",
+    "iosGuideGotIt": "Đã hiểu",
+    "manualInstallHint": "Mở menu trình duyệt (⋮ hoặc Chia sẻ) và chọn \"Cài đặt ứng dụng\" hoặc \"Thêm vào màn hình chính\"."
   }
 }

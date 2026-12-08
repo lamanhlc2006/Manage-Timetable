@@ -17,6 +17,8 @@ import { disconnectUserSockets } from '../config/socket';
 import { IUser } from '../types';
 import { getUserTimezone } from '../utils/timezone';
 import { isEmailConfigured, sendEmailVerification } from '../services/emailService';
+import { getCookieSecurityOptions, getFrontendBaseUrl, resolvePublicBaseUrl } from '../utils/cookies';
+import { verifyEmailQuery } from '../validations';
 
 const getJwtSecret = (): string => {
   if (!process.env.JWT_SECRET) throw new Error('FATAL: JWT_SECRET environment variable is not configured');
@@ -58,11 +60,8 @@ const generateRefreshToken = (id: string): string => {
 };
 
 const setAccessCookie = (res: Response, accessToken: string): void => {
-  const isProduction = process.env.NODE_ENV === 'production';
   res.cookie('accessToken', accessToken, {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: isProduction ? 'strict' : 'lax',
+    ...getCookieSecurityOptions(res.req),
     maxAge: 15 * 60 * 1000,
   });
 };
@@ -78,22 +77,24 @@ const startSession = async (res: Response, userId: string): Promise<string> => {
 
 // Helper function to set authentication cookies
 const setAuthCookies = (res: Response, accessToken: string, refreshToken: string): void => {
-  const isProduction = process.env.NODE_ENV === 'production';
-  const sameSiteSetting = isProduction ? 'strict' : 'lax';
+  const cookieSecurity = getCookieSecurityOptions(res.req);
 
   res.cookie('accessToken', accessToken, {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: sameSiteSetting,
+    ...cookieSecurity,
     maxAge: 15 * 60 * 1000, // 15 minutes
   });
 
   res.cookie('refreshToken', refreshToken, {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: sameSiteSetting,
+    ...cookieSecurity,
     maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
   });
+};
+
+const clearAuthCookies = (res: Response): void => {
+  const cookieSecurity = getCookieSecurityOptions(res.req);
+  res.cookie('token', '', { ...cookieSecurity, expires: new Date(0) });
+  res.cookie('accessToken', '', { ...cookieSecurity, expires: new Date(0) });
+  res.cookie('refreshToken', '', { ...cookieSecurity, expires: new Date(0) });
 };
 
 /**
@@ -249,11 +250,7 @@ export const refreshAccessToken = async (req: Request, res: Response): Promise<v
     if (existingToken.isRevoked) {
       console.warn(`[Security Alert] Revoked refresh token reuse detected for user ${existingToken.user}`);
       await revokeAllSessions(existingToken.user);
-      const isProduction = process.env.NODE_ENV === 'production';
-      const sameSiteSetting = isProduction ? 'strict' : 'lax';
-      res.cookie('token', '', { httpOnly: true, expires: new Date(0), secure: isProduction, sameSite: sameSiteSetting });
-      res.cookie('accessToken', '', { httpOnly: true, expires: new Date(0), secure: isProduction, sameSite: sameSiteSetting });
-      res.cookie('refreshToken', '', { httpOnly: true, expires: new Date(0), secure: isProduction, sameSite: sameSiteSetting });
+      clearAuthCookies(res);
       res.status(401).json({ message: 'Revoked refresh token reused. All sessions invalidated.' });
       return;
     }
@@ -320,11 +317,7 @@ export const logoutUser = async (req: Request, res: Response): Promise<void> => 
     console.error('Error revoking refresh token during logout:', e);
   }
 
-  const isProduction = process.env.NODE_ENV === 'production';
-  const sameSiteSetting = isProduction ? 'strict' : 'lax';
-  res.cookie('token', '', { httpOnly: true, expires: new Date(0), secure: isProduction, sameSite: sameSiteSetting });
-  res.cookie('accessToken', '', { httpOnly: true, expires: new Date(0), secure: isProduction, sameSite: sameSiteSetting });
-  res.cookie('refreshToken', '', { httpOnly: true, expires: new Date(0), secure: isProduction, sameSite: sameSiteSetting });
+  clearAuthCookies(res);
 
   res.json({ message: 'Logged out successfully' });
 };
@@ -380,7 +373,7 @@ export const updateProfile = async (req: AuthRequest, res: Response): Promise<vo
     if (emailChanged) {
       if (isEmailConfigured()) {
         const rawToken = crypto.randomBytes(32).toString('hex');
-        const baseUrl = `${req.protocol}://${req.get('host') || 'localhost:5000'}`;
+        const baseUrl = resolvePublicBaseUrl(req);
         const verifyUrl = `${baseUrl}/api/auth/verify-email?token=${encodeURIComponent(rawToken)}`;
         const sent = await sendEmailVerification(
           cleanEmail,
@@ -441,26 +434,48 @@ export const updateProfile = async (req: AuthRequest, res: Response): Promise<vo
   }
 };
 
+const wantsJsonResponse = (req: Request): boolean => {
+  if (!req.headers.accept) return false;
+  return req.accepts(['html', 'json']) === 'json';
+};
+
+const respondVerifyOutcome = (
+  res: Response,
+  preferJson: boolean,
+  status: 'success' | 'invalid' | 'taken',
+  httpStatus: number,
+  payload: Record<string, unknown>
+): void => {
+  if (preferJson) {
+    res.status(httpStatus).json(payload);
+    return;
+  }
+  res.redirect(`${getFrontendBaseUrl()}/settings?email_verified=${status}`);
+};
+
 /**
  * @desc    Confirm pending email address change via verification token
  * @route   GET /api/auth/verify-email?token=...
  * @access  Public
  */
 export const verifyEmail = async (req: Request, res: Response): Promise<void> => {
+  const preferJson = wantsJsonResponse(req);
   try {
-    const rawToken = String(req.query.token || '').trim();
-    if (!rawToken) {
-      res.status(400).json({ message: 'Token xác minh không hợp lệ.' });
+    const parsed = verifyEmailQuery.safeParse(req.query ?? {});
+    if (!parsed.success) {
+      respondVerifyOutcome(res, preferJson, 'invalid', 400, { message: 'Token xác minh không hợp lệ.' });
       return;
     }
 
     const user = await User.findOne({
-      emailVerificationToken: hashToken(rawToken),
+      emailVerificationToken: hashToken(parsed.data.token),
       emailVerificationExpires: { $gt: new Date() },
     });
 
     if (!user || !user.pendingEmail) {
-      res.status(400).json({ message: 'Liên kết xác minh email không hợp lệ hoặc đã hết hạn.' });
+      respondVerifyOutcome(res, preferJson, 'invalid', 400, {
+        message: 'Liên kết xác minh email không hợp lệ hoặc đã hết hạn.',
+      });
       return;
     }
 
@@ -473,7 +488,9 @@ export const verifyEmail = async (req: Request, res: Response): Promise<void> =>
       user.emailVerificationToken = undefined;
       user.emailVerificationExpires = undefined;
       await user.save();
-      res.status(409).json({ message: 'Email này đã được sử dụng bởi tài khoản khác.' });
+      respondVerifyOutcome(res, preferJson, 'taken', 409, {
+        message: 'Email này đã được sử dụng bởi tài khoản khác.',
+      });
       return;
     }
 
@@ -483,9 +500,17 @@ export const verifyEmail = async (req: Request, res: Response): Promise<void> =>
     user.emailVerificationExpires = undefined;
     await user.save();
 
-    res.json({ message: 'Xác minh email thành công.', email: user.email });
+    respondVerifyOutcome(res, preferJson, 'success', 200, {
+      message: 'Xác minh email thành công.',
+      email: user.email,
+    });
   } catch (error: any) {
-    handleControllerError(res, error, 'Verify email error');
+    if (preferJson) {
+      handleControllerError(res, error, 'Verify email error');
+    } else {
+      console.error('Verify email error:', error);
+      res.redirect(`${getFrontendBaseUrl()}/settings?email_verified=invalid`);
+    }
   }
 };
 

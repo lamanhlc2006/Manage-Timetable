@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ScheduleEvent } from '../services/scheduleService';
 import { DEFAULT_CATEGORY } from '../constants';
 import { normalizeTag, normalizeTags, displayTag } from '../utils/tags';
+import { useIsMobile } from '../utils/useIsMobile';
 
 const { Option } = Select;
 
@@ -68,6 +69,7 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
   defaultGroupId = null,
 }) => {
   const { t } = useTranslation();
+  const isMobile = useIsMobile();
   const [form] = Form.useForm();
   const [isCustomReminder, setIsCustomReminder] = useState(false);
   const [customMinutes, setCustomMinutes] = useState<number>(10);
@@ -505,18 +507,21 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
                 : 'calendar.repeatUnitInterval';
 
               return (
-                <Space
-                  direction="vertical"
+                <div
                   style={{
-                    width: 'calc(100% - 30px)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '12px',
+                    width: '100%',
+                    boxSizing: 'border-box',
                     background: 'var(--app-fill-alter)',
-                    padding: '16px',
+                    padding: isMobile ? '12px' : '16px',
                     borderRadius: '8px',
                     marginBottom: '16px',
                     border: '1px solid var(--app-border-secondary)',
                   }}
                 >
-                  <Form.Item name="recurrenceInterval" label={t('calendar.recurrenceIntervalLabel')} initialValue={1} style={{ marginBottom: '12px' }}>
+                  <Form.Item name="recurrenceInterval" label={t('calendar.recurrenceIntervalLabel')} initialValue={1} style={{ marginBottom: 0 }}>
                     <Select>
                       <Option value={1}>{t(unitKey, { count: 1 })}</Option>
                       <Option value={2}>{t(unitKey, { count: 2 })}</Option>
@@ -534,7 +539,7 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
                           ? [{ required: true, message: t('calendar.selectDaysRequired') }]
                           : undefined
                       }
-                      style={{ marginBottom: '12px' }}
+                      style={{ marginBottom: 0 }}
                     >
                       <Select mode="multiple" placeholder={t('calendar.selectDaysPlaceholder')} style={{ width: '100%' }}>
                         <Option value={1}>{t('calendar.dayMon')}</Option>
@@ -548,7 +553,7 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
                     </Form.Item>
                   )}
 
-                  <Form.Item name="recurrenceEndType" label={t('calendar.recurrenceEndCondition', 'Điều kiện kết thúc')} style={{ marginBottom: '12px' }}>
+                  <Form.Item name="recurrenceEndType" label={t('calendar.recurrenceEndCondition', 'Điều kiện kết thúc')} style={{ marginBottom: 0 }}>
                     <Radio.Group
                       onChange={(e) => setRecurrenceEndType(e.target.value)}
                       value={recurrenceEndType}
@@ -556,7 +561,7 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
                       <Space direction="vertical">
                         <Radio value="never">{t('calendar.recurrenceEndNever', 'Lặp mãi mãi')}</Radio>
                         <Radio value="count">
-                          <Space>
+                          <Space wrap>
                             {t('calendar.recurrenceEndAfter', 'Sau')}
                             {recurrenceEndType === 'count' && (
                               <Form.Item name="recurrenceCount" noStyle initialValue={10}>
@@ -567,7 +572,7 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
                           </Space>
                         </Radio>
                         <Radio value="endDate">
-                          <Space>
+                          <Space wrap>
                             {t('calendar.recurrenceEndUntil', 'Đến ngày')}
                             {recurrenceEndType === 'endDate' && (
                               <Form.Item name="recurrenceEndDate" noStyle>
@@ -579,7 +584,7 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
                       </Space>
                     </Radio.Group>
                   </Form.Item>
-                </Space>
+                </div>
               );
             }
             return null;
@@ -627,9 +632,9 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
         )}
 
         <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>
-          <Space>
-            <Button onClick={onClose}>{t('common.cancel')}</Button>
-            <Button type="primary" htmlType="submit">
+          <Space wrap style={isMobile ? { width: '100%', justifyContent: 'flex-end' } : undefined}>
+            <Button onClick={onClose} size={isMobile ? 'large' : 'middle'}>{t('common.cancel')}</Button>
+            <Button type="primary" htmlType="submit" size={isMobile ? 'large' : 'middle'}>
               {mode === 'create' ? t('calendar.createNew') : t('calendar.saveChanges')}
             </Button>
           </Space>

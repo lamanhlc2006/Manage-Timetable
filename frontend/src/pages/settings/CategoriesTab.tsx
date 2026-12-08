@@ -151,7 +151,7 @@ export const CategoriesTab: React.FC<CategoriesTabProps> = ({ isAdmin }) => {
                   aria-label={t('common.edit')}
                   icon={<EditOutlined style={{ color: '#1890ff' }} />}
                   onClick={() => handleOpenEditCat(record)}
-                  style={{ padding: 0 }}
+                  style={{ minWidth: 36, minHeight: 36 }}
                 />
               )}
               <Tooltip title={t('settings.systemCategory')}>
@@ -161,13 +161,13 @@ export const CategoriesTab: React.FC<CategoriesTabProps> = ({ isAdmin }) => {
           );
         }
         return (
-          <Space size="middle">
+          <Space size="small">
             <Button
               type="text"
               aria-label={t('common.edit')}
               icon={<EditOutlined style={{ color: '#1890ff' }} />}
               onClick={() => handleOpenEditCat(record)}
-              style={{ padding: 0 }}
+              style={{ minWidth: 36, minHeight: 36 }}
             />
             <Popconfirm
               title={t('common.delete') + '?'}
@@ -181,7 +181,7 @@ export const CategoriesTab: React.FC<CategoriesTabProps> = ({ isAdmin }) => {
                 danger
                 aria-label={t('common.delete')}
                 icon={<DeleteOutlined />}
-                style={{ padding: 0 }}
+                style={{ minWidth: 36, minHeight: 36 }}
               />
             </Popconfirm>
           </Space>
@@ -192,7 +192,7 @@ export const CategoriesTab: React.FC<CategoriesTabProps> = ({ isAdmin }) => {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', marginTop: '8px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: '16px', marginTop: '8px' }}>
         <span style={{ fontSize: '16px', fontWeight: 600 }}>{t('settings.categoryManagement')}</span>
         <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreateCat} style={{ borderRadius: '6px' }}>
           {t('settings.addCategory')}
@@ -206,6 +206,7 @@ export const CategoriesTab: React.FC<CategoriesTabProps> = ({ isAdmin }) => {
         pagination={false}
         size="middle"
         bordered
+        scroll={{ x: 'max-content' }}
         style={{ borderRadius: '8px', overflow: 'hidden' }}
       />
 
