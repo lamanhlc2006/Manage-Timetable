@@ -1,11 +1,45 @@
 // Web Audio API Synthesizer for Pomodoro timer & reminder notifications
 
+let sharedAudioContext: AudioContext | null = null;
+
+/** Reuses a single AudioContext across chimes instead of leaking a new one per sound (POM-07). */
+export const getSharedAudioContext = (): AudioContext | null => {
+  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return null;
+
+  if (!sharedAudioContext || sharedAudioContext.state === 'closed') {
+    sharedAudioContext = new AudioCtx();
+  }
+  if (sharedAudioContext.state === 'suspended' && typeof sharedAudioContext.resume === 'function') {
+    void sharedAudioContext.resume().catch(() => {});
+  }
+  return sharedAudioContext;
+};
+
+export const closeSharedAudioContext = async (): Promise<void> => {
+  if (!sharedAudioContext) return;
+  const ctx = sharedAudioContext;
+  sharedAudioContext = null;
+  if (ctx.state !== 'closed' && typeof ctx.close === 'function') {
+    await ctx.close().catch(() => {});
+  }
+};
+
+const cleanupOnEnded = (osc: OscillatorNode, gain: GainNode) => {
+  osc.onended = () => {
+    try {
+      osc.disconnect();
+      gain.disconnect();
+    } catch {
+      // ignore disconnect errors in mock environments
+    }
+  };
+};
+
 export const playChimeSound = (type: 'focusComplete' | 'breakComplete' | 'tick' | 'reminder' = 'focusComplete') => {
   try {
-    const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-    if (!AudioContext) return;
-
-    const ctx = new AudioContext();
+    const ctx = getSharedAudioContext();
+    if (!ctx) return;
 
     if (type === 'focusComplete') {
       // Pleasant multi-tone victory melody (C5 -> E5 -> G5 -> C6)
@@ -22,6 +56,7 @@ export const playChimeSound = (type: 'focusComplete' | 'breakComplete' | 'tick' 
 
         osc.connect(gain);
         gain.connect(ctx.destination);
+        cleanupOnEnded(osc, gain);
 
         osc.start(ctx.currentTime + idx * 0.15);
         osc.stop(ctx.currentTime + idx * 0.15 + 0.45);
@@ -41,6 +76,7 @@ export const playChimeSound = (type: 'focusComplete' | 'breakComplete' | 'tick' 
 
         osc.connect(gain);
         gain.connect(ctx.destination);
+        cleanupOnEnded(osc, gain);
 
         osc.start(ctx.currentTime + idx * 0.2);
         osc.stop(ctx.currentTime + idx * 0.2 + 0.55);
@@ -57,6 +93,7 @@ export const playChimeSound = (type: 'focusComplete' | 'breakComplete' | 'tick' 
 
       osc.connect(gain);
       gain.connect(ctx.destination);
+      cleanupOnEnded(osc, gain);
 
       osc.start(ctx.currentTime);
       osc.stop(ctx.currentTime + 0.04);
@@ -75,6 +112,7 @@ export const playChimeSound = (type: 'focusComplete' | 'breakComplete' | 'tick' 
 
         osc.connect(gain);
         gain.connect(ctx.destination);
+        cleanupOnEnded(osc, gain);
 
         osc.start(ctx.currentTime + idx * 0.25);
         osc.stop(ctx.currentTime + idx * 0.25 + 0.65);

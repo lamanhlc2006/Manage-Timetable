@@ -26,7 +26,12 @@ class ErrorBoundaryComponent extends React.Component<Props, State> {
     console.error('ErrorBoundary caught:', error, errorInfo);
   }
 
+  // Keep the user session intact on UI render errors; only reload the page (UI-04)
   handleReload = () => {
+    window.location.reload();
+  };
+
+  handleRelogin = () => {
     clearUserSessionData();
     window.location.href = '/login';
   };
@@ -41,11 +46,11 @@ class ErrorBoundaryComponent extends React.Component<Props, State> {
             title={t('errorBoundary.title')}
             subTitle={t('errorBoundary.subtitle')}
             extra={[
-              <Button type="primary" key="login" onClick={this.handleReload}>
-                {t('errorBoundary.relogin')}
-              </Button>,
-              <Button key="reload" onClick={() => window.location.reload()}>
+              <Button type="primary" key="reload" onClick={this.handleReload}>
                 {t('errorBoundary.reload')}
+              </Button>,
+              <Button key="login" onClick={this.handleRelogin}>
+                {t('errorBoundary.relogin')}
               </Button>,
             ]}
           />

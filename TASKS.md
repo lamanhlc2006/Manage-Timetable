@@ -28,7 +28,7 @@ Ký hiệu: `[ ]` chưa làm · `[x]` đã commit trên máy · `[~]` làm một
 
 - [x] **T11** · 06/07 · `GRP-07`, `SHR-04`, `INT-10`, `INT-11` — số thành viên, share 410/TTL, webcal token, dependency thừa.
 - [x] **T12** · 08 · `TPL-04`, `TPL-05`, `TPL-07` — template rỗng, import thừa, sinh sự kiện lặp.
-- [ ] **T13** · 09/10 · `SET-05`, `SET-06`, `UI-04`, `POM-07` — tách Settings, API antd deprecated, ErrorBoundary, AudioContext.
+- [x] **T13** · 09/10 · `SET-05`, `SET-06`, `UI-04`, `POM-07` — tách Settings, API antd deprecated, ErrorBoundary, AudioContext.
 - [ ] **T14** · 11 · `PWA-09`, `PWA-10` — dead code offlineMode, icon PNG / manifest.
 - [ ] **T15** · 12 · `OPS-04`, `OPS-05`, `OPS-13`, `OPS-14`, `OPS-17`, `OPS-18` — eslint, plugin-react, CORS 500, helmet/404/logging, index, dọn dependency.
 

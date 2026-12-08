@@ -15,8 +15,6 @@ const DEMO_ACCOUNTS = import.meta.env.DEV && import.meta.env.VITE_DEMO_ADMIN_PAS
     }
   : null;
 
-const { TabPane } = Tabs;
-
 export const Login: React.FC = () => {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
@@ -139,7 +137,7 @@ export const Login: React.FC = () => {
           backdropFilter: 'blur(4px)',
           border: '1px solid rgba(255, 255, 255, 0.18)',
         }}
-        bodyStyle={{ padding: '32px 24px', position: 'relative' }}
+        styles={{ body: { padding: '32px 24px', position: 'relative' } }}
       >
         <div style={{ position: 'absolute', top: 16, right: 16 }}>
           <LanguageSelector size="small" />
@@ -169,85 +167,93 @@ export const Login: React.FC = () => {
 
         <Tabs
           activeKey={activeTab}
-          onChange={(key) => setActiveTab(key as any)}
+          onChange={(key) => setActiveTab(key as 'login' | 'register')}
           centered
           style={{ marginBottom: '16px' }}
-        >
-          <TabPane tab={t('auth.login')} key="login">
-            <Form name="login_form" layout="vertical" onFinish={onFinishLogin} size="large">
-              <Form.Item
-                name="email"
-                label={t('auth.email')}
-                rules={[
-                  { required: true, message: t('auth.emailRequired') },
-                  { type: 'email', message: t('auth.emailRequired') },
-                ]}
-              >
-                <Input prefix={<MailOutlined style={{ color: '#bfbfbf' }} />} placeholder="email@example.com" />
-              </Form.Item>
+          items={[
+            {
+              key: 'login',
+              label: t('auth.login'),
+              children: (
+                <Form name="login_form" layout="vertical" onFinish={onFinishLogin} size="large">
+                  <Form.Item
+                    name="email"
+                    label={t('auth.email')}
+                    rules={[
+                      { required: true, message: t('auth.emailRequired') },
+                      { type: 'email', message: t('auth.emailRequired') },
+                    ]}
+                  >
+                    <Input prefix={<MailOutlined style={{ color: '#bfbfbf' }} />} placeholder="email@example.com" />
+                  </Form.Item>
 
-              <Form.Item
-                name="password"
-                label={t('auth.password')}
-                rules={[{ required: true, message: t('auth.passwordRequired') }]}
-              >
-                <Input.Password
-                  prefix={<LockOutlined style={{ color: '#bfbfbf' }} />}
-                  placeholder={t('auth.password')}
-                />
-              </Form.Item>
+                  <Form.Item
+                    name="password"
+                    label={t('auth.password')}
+                    rules={[{ required: true, message: t('auth.passwordRequired') }]}
+                  >
+                    <Input.Password
+                      prefix={<LockOutlined style={{ color: '#bfbfbf' }} />}
+                      placeholder={t('auth.password')}
+                    />
+                  </Form.Item>
 
-              <Form.Item style={{ marginTop: '24px' }}>
-                <Button type="primary" htmlType="submit" block loading={loading} style={{ borderRadius: '6px' }}>
-                  {t('auth.login')}
-                </Button>
-              </Form.Item>
-            </Form>
-          </TabPane>
+                  <Form.Item style={{ marginTop: '24px' }}>
+                    <Button type="primary" htmlType="submit" block loading={loading} style={{ borderRadius: '6px' }}>
+                      {t('auth.login')}
+                    </Button>
+                  </Form.Item>
+                </Form>
+              ),
+            },
+            {
+              key: 'register',
+              label: t('auth.register'),
+              children: (
+                <Form name="register_form" layout="vertical" onFinish={onFinishRegister} size="large">
+                  <Form.Item
+                    name="username"
+                    label={t('auth.username')}
+                    rules={[{ required: true, message: t('auth.usernameRequired') }]}
+                  >
+                    <Input prefix={<UserOutlined style={{ color: '#bfbfbf' }} />} placeholder={t('auth.username')} />
+                  </Form.Item>
 
-          <TabPane tab={t('auth.register')} key="register">
-            <Form name="register_form" layout="vertical" onFinish={onFinishRegister} size="large">
-              <Form.Item
-                name="username"
-                label={t('auth.username')}
-                rules={[{ required: true, message: t('auth.usernameRequired') }]}
-              >
-                <Input prefix={<UserOutlined style={{ color: '#bfbfbf' }} />} placeholder={t('auth.username')} />
-              </Form.Item>
+                  <Form.Item
+                    name="email"
+                    label={t('auth.email')}
+                    rules={[
+                      { required: true, message: t('auth.emailRequired') },
+                      { type: 'email', message: t('auth.emailRequired') },
+                    ]}
+                  >
+                    <Input prefix={<MailOutlined style={{ color: '#bfbfbf' }} />} placeholder="email@example.com" />
+                  </Form.Item>
 
-              <Form.Item
-                name="email"
-                label={t('auth.email')}
-                rules={[
-                  { required: true, message: t('auth.emailRequired') },
-                  { type: 'email', message: t('auth.emailRequired') },
-                ]}
-              >
-                <Input prefix={<MailOutlined style={{ color: '#bfbfbf' }} />} placeholder="email@example.com" />
-              </Form.Item>
+                  <Form.Item
+                    name="password"
+                    label={t('auth.password')}
+                    rules={[
+                      { required: true, message: t('auth.passwordRequired') },
+                      { min: 6, message: t('auth.passwordMinLength') },
+                    ]}
+                  >
+                    <Input.Password
+                      prefix={<LockOutlined style={{ color: '#bfbfbf' }} />}
+                      placeholder={t('auth.password')}
+                    />
+                  </Form.Item>
 
-              <Form.Item
-                name="password"
-                label={t('auth.password')}
-                rules={[
-                  { required: true, message: t('auth.passwordRequired') },
-                  { min: 6, message: t('auth.passwordMinLength') },
-                ]}
-              >
-                <Input.Password
-                  prefix={<LockOutlined style={{ color: '#bfbfbf' }} />}
-                  placeholder={t('auth.password')}
-                />
-              </Form.Item>
-
-              <Form.Item style={{ marginTop: '24px' }}>
-                <Button type="primary" htmlType="submit" block loading={loading} style={{ borderRadius: '6px' }}>
-                  {t('auth.register')}
-                </Button>
-              </Form.Item>
-            </Form>
-          </TabPane>
-        </Tabs>
+                  <Form.Item style={{ marginTop: '24px' }}>
+                    <Button type="primary" htmlType="submit" block loading={loading} style={{ borderRadius: '6px' }}>
+                      {t('auth.register')}
+                    </Button>
+                  </Form.Item>
+                </Form>
+              ),
+            },
+          ]}
+        />
 
         {DEMO_ACCOUNTS && (
           <>
