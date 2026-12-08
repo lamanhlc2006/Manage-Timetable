@@ -64,6 +64,8 @@ describe('T11 backend fixes (SHR-04, INT-10, INT-11)', () => {
     });
 
     it('replaces legacy 0-second TTL index via syncIndexes and serves 410 SHARE_EXPIRED for expired links', async () => {
+      // Wait for Mongoose's initial background autoIndex to settle before dropping & seeding legacy index
+      await ShareLink.init();
       await ShareLink.collection.dropIndexes();
       await ShareLink.collection.createIndex(
         { expiresAt: 1 },

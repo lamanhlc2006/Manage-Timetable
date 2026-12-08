@@ -260,7 +260,6 @@
     "moveUpdateFailed": "Không thể cập nhật: {{message}}",
     "moveFailedReverted": "Lỗi cập nhật thời gian sự kiện. Đã khôi phục vị trí cũ.",
     "saveErrorRetry": "Đã xảy ra lỗi, vui lòng thử lại.",
-    "scheduleNotFoundError": "Không tìm thấy sự kiện",
     "repeatDailyDetail": "Lặp mỗi {{count}} ngày",
     "repeatWeeklyDetail": "Lặp mỗi {{count}} tuần",
     "repeatMonthlyDetail": "Lặp mỗi {{count}} tháng",
@@ -283,11 +282,7 @@
     "colorLightPurple": "Tím nhạt",
     "colorBrown": "Nâu",
     "colorGray": "Xám",
-    "colorBlack": "Đen",
-    "demoEvent1Title": "Họp giao ban đầu tuần",
-    "demoEvent1Desc": "Thảo luận kế hoạch phát triển dự án và phân công công việc.",
-    "demoEvent2Title": "Review thiết kế UI/UX",
-    "demoEvent2Desc": "Xem xét các thiết kế mới cho phân hệ Quản lý Thời gian biểu."
+    "colorBlack": "Đen"
   },
   "pomodoro": {
     "focus": "Tập trung",
@@ -664,8 +659,7 @@
     "found": "Tìm thấy {{count}} sự kiện. Chọn những sự kiện cần nhập bên dưới.",
     "truncated": "Chỉ nhập tối đa {{max}} sự kiện mỗi lần — {{count}} sự kiện còn lại đã bị bỏ qua.",
     "defaultCategory": "Nhập từ .ics",
-    "defaultEventTitle": "Sự kiện nhập",
-    "offlineImported": "Đã nhập thành công {{count}} sự kiện vào lịch trình (Offline)"
+    "defaultEventTitle": "Sự kiện nhập"
   },
   "errorBoundary": {
     "title": "Đã xảy ra lỗi",

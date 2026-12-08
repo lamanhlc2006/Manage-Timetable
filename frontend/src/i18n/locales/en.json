@@ -260,7 +260,6 @@
     "moveUpdateFailed": "Could not update: {{message}}",
     "moveFailedReverted": "Failed to update event time. Reverted to its previous slot.",
     "saveErrorRetry": "An error occurred, please try again.",
-    "scheduleNotFoundError": "Event not found",
     "repeatDailyDetail": "Repeats every {{count}} day(s)",
     "repeatWeeklyDetail": "Repeats every {{count}} week(s)",
     "repeatMonthlyDetail": "Repeats every {{count}} month(s)",
@@ -283,11 +282,7 @@
     "colorLightPurple": "Light Purple",
     "colorBrown": "Brown",
     "colorGray": "Gray",
-    "colorBlack": "Black",
-    "demoEvent1Title": "Weekly kickoff meeting",
-    "demoEvent1Desc": "Discuss project roadmap and task assignments.",
-    "demoEvent2Title": "UI/UX design review",
-    "demoEvent2Desc": "Review new designs for the Timetable Management module."
+    "colorBlack": "Black"
   },
   "pomodoro": {
     "focus": "Focus",
@@ -664,8 +659,7 @@
     "found": "Found {{count}} events. Choose the ones to import below.",
     "truncated": "At most {{max}} events can be imported at once — the remaining {{count}} were left out.",
     "defaultCategory": "Imported from .ics",
-    "defaultEventTitle": "Imported event",
-    "offlineImported": "Imported {{count}} events to your schedule (Offline)"
+    "defaultEventTitle": "Imported event"
   },
   "errorBoundary": {
     "title": "Something went wrong",
