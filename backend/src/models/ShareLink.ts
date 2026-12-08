@@ -55,7 +55,13 @@ const ShareLinkSchema = new Schema<IShareLink>(
   }
 );
 
-// Auto-expire index
-ShareLinkSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0, partialFilterExpression: { expiresAt: { $exists: true } } });
+// Keep expired links for 7 days after expiresAt so visitors get 410 SHARE_EXPIRED
+// instead of a generic 404 before MongoDB TTL cleans them up (SHR-04).
+export const SHARE_EXPIRED_GRACE_SECONDS = 7 * 24 * 60 * 60;
+
+ShareLinkSchema.index(
+  { expiresAt: 1 },
+  { expireAfterSeconds: SHARE_EXPIRED_GRACE_SECONDS, partialFilterExpression: { expiresAt: { $exists: true } } }
+);
 
 export const ShareLink = model<IShareLink>('ShareLink', ShareLinkSchema);

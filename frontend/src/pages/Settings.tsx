@@ -74,6 +74,7 @@ export const Settings: React.FC = () => {
   const [notifSaving, setNotifSaving] = useState(false);
   const [calendarFeedToken, setCalendarFeedToken] = useState<string>('');
   const [feedLoading, setFeedLoading] = useState(false);
+  const [feedChecking, setFeedChecking] = useState(true);
   const [passwordLoading, setPasswordLoading] = useState(false);
   const [profileForm] = Form.useForm();
   const [passwordForm] = Form.useForm();
@@ -216,7 +217,10 @@ export const Settings: React.FC = () => {
           // ignore cache write errors
         }
       })
-      .catch((err) => console.error('Error loading profile:', err));
+      .catch((err) => console.error('Error loading profile:', err))
+      .finally(() => {
+        if (!cancelled) setFeedChecking(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -253,6 +257,47 @@ export const Settings: React.FC = () => {
   useEffect(() => {
     loadTags();
   }, [loadTags]);
+
+  const syncFeedTokenCache = (token: string) => {
+    const u = localStorage.getItem('user');
+    if (!u) return;
+    try {
+      const p = JSON.parse(u);
+      if (token) p.calendarFeedToken = token;
+      else delete p.calendarFeedToken;
+      localStorage.setItem('user', JSON.stringify(p));
+    } catch {
+      // ignore cache errors
+    }
+  };
+
+  const handleGenerateFeed = async () => {
+    setFeedLoading(true);
+    try {
+      const result = await generateFeedToken();
+      setCalendarFeedToken(result.calendarFeedToken);
+      syncFeedTokenCache(result.calendarFeedToken);
+      message.success(t('settings.feedGenerated'));
+    } catch (err: any) {
+      message.error(err.response?.data?.message || t('common.error'));
+    } finally {
+      setFeedLoading(false);
+    }
+  };
+
+  const handleRevokeFeed = async () => {
+    setFeedLoading(true);
+    try {
+      await revokeFeedToken();
+      setCalendarFeedToken('');
+      syncFeedTokenCache('');
+      message.success(t('settings.feedRevoked'));
+    } catch (err: any) {
+      message.error(err.response?.data?.message || t('common.error'));
+    } finally {
+      setFeedLoading(false);
+    }
+  };
 
   const handleOpenCreateTag = () => {
     setEditingTag(null);
@@ -985,33 +1030,43 @@ export const Settings: React.FC = () => {
                   {t('settings.feedGuideApple')}<br />
                   {t('settings.feedGuideOutlook')}
                 </Typography.Paragraph>
-                <Button danger size="small" loading={feedLoading} style={{ alignSelf: 'flex-start', borderRadius: 6 }} onClick={async () => {
-                  setFeedLoading(true);
-                  try {
-                    await revokeFeedToken();
-                    setCalendarFeedToken('');
-                    const u = localStorage.getItem('user');
-                    if (u) { const p = JSON.parse(u); delete p.calendarFeedToken; localStorage.setItem('user', JSON.stringify(p)); }
-                    message.success(t('settings.feedRevoked', 'Đã thu hồi link'));
-                  } catch (err: any) { message.error(err.response?.data?.message || t('common.error')); }
-                  finally { setFeedLoading(false); }
-                }}>
-                  {t('settings.revokeFeed', 'Thu hồi link')}
-                </Button>
+                <Space wrap>
+                  <Popconfirm
+                    title={t('settings.regenerateFeedConfirmTitle')}
+                    description={t('settings.regenerateFeedConfirmDesc')}
+                    okText={t('settings.regenerateFeed')}
+                    cancelText={t('common.cancel')}
+                    okButtonProps={{ danger: true }}
+                    onConfirm={handleGenerateFeed}
+                  >
+                    <Button size="small" icon={<SyncOutlined />} loading={feedLoading} style={{ borderRadius: 6 }}>
+                      {t('settings.regenerateFeed')}
+                    </Button>
+                  </Popconfirm>
+                  <Popconfirm
+                    title={t('settings.revokeFeedConfirmTitle')}
+                    description={t('settings.revokeFeedConfirmDesc')}
+                    okText={t('settings.revokeFeed')}
+                    cancelText={t('common.cancel')}
+                    okButtonProps={{ danger: true }}
+                    onConfirm={handleRevokeFeed}
+                  >
+                    <Button danger size="small" loading={feedLoading} style={{ borderRadius: 6 }}>
+                      {t('settings.revokeFeed')}
+                    </Button>
+                  </Popconfirm>
+                </Space>
               </div>
             ) : (
-              <Button type="primary" icon={<LinkOutlined />} loading={feedLoading} style={{ borderRadius: 6 }} onClick={async () => {
-                setFeedLoading(true);
-                try {
-                  const result = await generateFeedToken();
-                  setCalendarFeedToken(result.calendarFeedToken);
-                  const u = localStorage.getItem('user');
-                  if (u) { const p = JSON.parse(u); p.calendarFeedToken = result.calendarFeedToken; localStorage.setItem('user', JSON.stringify(p)); }
-                  message.success(t('settings.feedGenerated', 'Đã tạo link đăng ký lịch!'));
-                } catch (err: any) { message.error(err.response?.data?.message || t('common.error')); }
-                finally { setFeedLoading(false); }
-              }}>
-                {t('settings.generateFeed', 'Tạo link đăng ký lịch')}
+              <Button
+                type="primary"
+                icon={<LinkOutlined />}
+                loading={feedLoading || feedChecking}
+                disabled={feedChecking}
+                style={{ borderRadius: 6 }}
+                onClick={handleGenerateFeed}
+              >
+                {t('settings.generateFeed')}
               </Button>
             )}
           </div>
