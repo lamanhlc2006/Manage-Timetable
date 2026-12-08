@@ -98,5 +98,7 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/setupTests.ts',
+    // Full antd/FullCalendar render tests exceed 5s when the whole suite runs in parallel
+    testTimeout: 20000,
   },
 });
