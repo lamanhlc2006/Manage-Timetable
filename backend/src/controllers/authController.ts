@@ -17,7 +17,8 @@ import { disconnectUserSockets } from '../config/socket';
 import { IUser } from '../types';
 import { getUserTimezone } from '../utils/timezone';
 import { isEmailConfigured, sendEmailVerification } from '../services/emailService';
-import { getCookieSecurityOptions, resolvePublicBaseUrl } from '../utils/cookies';
+import { getCookieSecurityOptions, getFrontendBaseUrl, resolvePublicBaseUrl } from '../utils/cookies';
+import { verifyEmailQuery } from '../validations';
 
 const getJwtSecret = (): string => {
   if (!process.env.JWT_SECRET) throw new Error('FATAL: JWT_SECRET environment variable is not configured');
@@ -433,26 +434,48 @@ export const updateProfile = async (req: AuthRequest, res: Response): Promise<vo
   }
 };
 
+const wantsJsonResponse = (req: Request): boolean => {
+  if (!req.headers.accept) return false;
+  return req.accepts(['html', 'json']) === 'json';
+};
+
+const respondVerifyOutcome = (
+  res: Response,
+  preferJson: boolean,
+  status: 'success' | 'invalid' | 'taken',
+  httpStatus: number,
+  payload: Record<string, unknown>
+): void => {
+  if (preferJson) {
+    res.status(httpStatus).json(payload);
+    return;
+  }
+  res.redirect(`${getFrontendBaseUrl()}/settings?email_verified=${status}`);
+};
+
 /**
  * @desc    Confirm pending email address change via verification token
  * @route   GET /api/auth/verify-email?token=...
  * @access  Public
  */
 export const verifyEmail = async (req: Request, res: Response): Promise<void> => {
+  const preferJson = wantsJsonResponse(req);
   try {
-    const rawToken = String(req.query.token || '').trim();
-    if (!rawToken) {
-      res.status(400).json({ message: 'Token xác minh không hợp lệ.' });
+    const parsed = verifyEmailQuery.safeParse(req.query ?? {});
+    if (!parsed.success) {
+      respondVerifyOutcome(res, preferJson, 'invalid', 400, { message: 'Token xác minh không hợp lệ.' });
       return;
     }
 
     const user = await User.findOne({
-      emailVerificationToken: hashToken(rawToken),
+      emailVerificationToken: hashToken(parsed.data.token),
       emailVerificationExpires: { $gt: new Date() },
     });
 
     if (!user || !user.pendingEmail) {
-      res.status(400).json({ message: 'Liên kết xác minh email không hợp lệ hoặc đã hết hạn.' });
+      respondVerifyOutcome(res, preferJson, 'invalid', 400, {
+        message: 'Liên kết xác minh email không hợp lệ hoặc đã hết hạn.',
+      });
       return;
     }
 
@@ -465,7 +488,9 @@ export const verifyEmail = async (req: Request, res: Response): Promise<void> =>
       user.emailVerificationToken = undefined;
       user.emailVerificationExpires = undefined;
       await user.save();
-      res.status(409).json({ message: 'Email này đã được sử dụng bởi tài khoản khác.' });
+      respondVerifyOutcome(res, preferJson, 'taken', 409, {
+        message: 'Email này đã được sử dụng bởi tài khoản khác.',
+      });
       return;
     }
 
@@ -475,9 +500,17 @@ export const verifyEmail = async (req: Request, res: Response): Promise<void> =>
     user.emailVerificationExpires = undefined;
     await user.save();
 
-    res.json({ message: 'Xác minh email thành công.', email: user.email });
+    respondVerifyOutcome(res, preferJson, 'success', 200, {
+      message: 'Xác minh email thành công.',
+      email: user.email,
+    });
   } catch (error: any) {
-    handleControllerError(res, error, 'Verify email error');
+    if (preferJson) {
+      handleControllerError(res, error, 'Verify email error');
+    } else {
+      console.error('Verify email error:', error);
+      res.redirect(`${getFrontendBaseUrl()}/settings?email_verified=invalid`);
+    }
   }
 };
 

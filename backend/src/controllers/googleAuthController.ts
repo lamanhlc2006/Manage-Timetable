@@ -13,7 +13,7 @@ import {
   OAUTH_NONCE_COOKIE,
   OAUTH_STATE_TTL_SECONDS,
 } from '../utils/oauthState';
-import { getCookieSecurityOptions } from '../utils/cookies';
+import { getCookieSecurityOptions, getFrontendBaseUrl } from '../utils/cookies';
 
 // Nonce cookie is scoped to the Google routes. SameSite must stay 'lax' (or 'none',
 // never 'strict') so the browser still sends it on the top-level redirect back from Google.
@@ -25,21 +25,6 @@ const nonceCookieOptions = (req?: AuthRequest) => {
     sameSite: sameSite === 'strict' ? ('lax' as const) : sameSite,
     path: '/api/auth/google',
   };
-};
-
-const getFrontendBaseUrl = (): string => {
-  if (process.env.FRONTEND_URL) {
-    return process.env.FRONTEND_URL.trim().replace(/\/+$/, '');
-  }
-  if (process.env.ALLOWED_ORIGINS) {
-    const firstOrigin = process.env.ALLOWED_ORIGINS.split(',')[0]?.trim().replace(/\/+$/, '');
-    if (firstOrigin) return firstOrigin;
-  }
-  // Same-origin production deploy serves frontend from backend directly
-  if (process.env.NODE_ENV === 'production') {
-    return '';
-  }
-  return 'http://localhost:5173';
 };
 
 /**

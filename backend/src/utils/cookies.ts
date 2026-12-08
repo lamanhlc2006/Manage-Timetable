@@ -49,3 +49,21 @@ export const resolvePublicBaseUrl = (req: Request): string => {
   const host = forwardedHost || req.get('host') || 'localhost:5000';
   return `${req.protocol}://${host}`;
 };
+
+/**
+ * Resolves the frontend origin for browser redirects (Google OAuth callback, email verification).
+ * Returns '' in same-origin production deployments so redirects stay relative to the current host.
+ */
+export const getFrontendBaseUrl = (): string => {
+  if (process.env.FRONTEND_URL) {
+    return process.env.FRONTEND_URL.trim().replace(/\/+$/, '');
+  }
+  if (process.env.ALLOWED_ORIGINS) {
+    const firstOrigin = process.env.ALLOWED_ORIGINS.split(',')[0]?.trim().replace(/\/+$/, '');
+    if (firstOrigin) return firstOrigin;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    return '';
+  }
+  return 'http://localhost:5173';
+};

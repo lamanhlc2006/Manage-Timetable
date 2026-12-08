@@ -451,7 +451,10 @@
     "googleSyncError": "Error syncing Google Calendar",
     "offlineChangePasswordSuccess": "Password changed successfully (Offline Mode)",
     "emailVerificationSent": "Verification email sent to {{email}}. Please check your inbox to confirm your new email.",
-    "pendingEmailNotice": "Pending email verification: {{email}}"
+    "pendingEmailNotice": "Pending email verification: {{email}}",
+    "emailVerifiedSuccess": "New email verified successfully!",
+    "emailVerifiedInvalid": "Email verification link is invalid or has expired.",
+    "emailVerifiedTaken": "This email address is already in use by another account."
   },
   "userMgmt": {
     "title": "User Management (Admin)",

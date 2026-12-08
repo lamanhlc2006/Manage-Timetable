@@ -451,7 +451,10 @@
     "googleSyncError": "Lỗi khi đồng bộ Google Calendar",
     "offlineChangePasswordSuccess": "Đổi mật khẩu thành công (Offline Mode)",
     "emailVerificationSent": "Đã gửi email xác minh tới {{email}}. Vui lòng kiểm tra hộp thư để hoàn tất đổi email.",
-    "pendingEmailNotice": "Đang chờ xác minh email mới: {{email}}"
+    "pendingEmailNotice": "Đang chờ xác minh email mới: {{email}}",
+    "emailVerifiedSuccess": "Xác minh email mới thành công!",
+    "emailVerifiedInvalid": "Liên kết xác minh email không hợp lệ hoặc đã hết hạn.",
+    "emailVerifiedTaken": "Email này đã được sử dụng bởi tài khoản khác."
   },
   "userMgmt": {
     "title": "Quản Lý Người Dùng (Admin)",

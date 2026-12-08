@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ConfigProvider, theme as antTheme } from 'antd';
 import './i18n';
 import { useAppLocale } from './utils/useAppLocale';
@@ -31,6 +31,7 @@ const lazyPage = (element: React.ReactElement) => <React.Suspense fallback={<Pag
 
 // Route wrapper to guard pages requiring authentication
 const ProtectedRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+  const location = useLocation();
   const [isAuthenticated, setIsAuthenticated] = React.useState<boolean>(() => !!localStorage.getItem('user'));
 
   React.useEffect(() => {
@@ -45,8 +46,11 @@ const ProtectedRoute: React.FC<{ children: React.ReactElement }> = ({ children }
   }, []);
 
   if (!isAuthenticated || !localStorage.getItem('user')) {
-    // Smoothly redirect to login if user isn't authenticated
-    return <Navigate to="/login" replace />;
+    const emailVerified = new URLSearchParams(location.search).get('email_verified');
+    const loginPath = emailVerified
+      ? `/login?email_verified=${encodeURIComponent(emailVerified)}`
+      : '/login';
+    return <Navigate to={loginPath} replace />;
   }
   return children;
 };
