@@ -105,6 +105,8 @@ export const envSchema = z
     SMTP_USER: optionalString(),
     SMTP_PASS: optionalString(),
     SMTP_FROM: optionalString(),
+    CRON_SECRET: optionalString(),
+    ENABLE_INTERNAL_CRON: z.preprocess(emptyToUndefined, z.enum(['true', 'false']).optional()),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {

@@ -19,6 +19,7 @@ import shareRoutes from './routes/shareRoutes';
 import analyticsRoutes from './routes/analyticsRoutes';
 import templateRoutes from './routes/templateRoutes';
 import groupRoutes from './routes/groupRoutes';
+import cronRoutes from './routes/cronRoutes';
 import { scheduleLimiter } from './middlewares/rateLimiter';
 import { globalErrorHandler } from './middlewares/errorHandler';
 import { createCorsDelegate } from './utils/cors';
@@ -79,7 +80,12 @@ export const createApp = (options: CreateAppOptions = {}) => {
       },
       customProps: (req: any) => ({ requestId: req.id }),
       redact: {
-        paths: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
+        paths: [
+          'req.headers.authorization',
+          'req.headers.cookie',
+          'req.headers["x-cron-secret"]',
+          'res.headers["set-cookie"]',
+        ],
         censor: '[REDACTED]',
       },
     })
@@ -126,6 +132,7 @@ export const createApp = (options: CreateAppOptions = {}) => {
   app.use('/api/analytics', analyticsRoutes);
   app.use('/api/templates', templateRoutes);
   app.use('/api/groups', groupRoutes);
+  app.use('/api/cron', cronRoutes);
 
   // JSON 404 for unknown API routes (OPS-14)
   app.use('/api', (_req, res) => {

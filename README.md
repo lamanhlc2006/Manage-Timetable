@@ -93,5 +93,6 @@ Cấu hình biến môi trường trên dashboard của hosting (xem đầy đ�
   - Google Calendar Sync: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI=https://<domain-thật>/api/auth/google/callback`, và bắt buộc `TOKEN_ENCRYPTION_KEY` (>= 32 ký tự). Nhớ thêm `GOOGLE_REDIRECT_URI` vào *Authorized redirect URIs* trong Google Cloud Console.
   - Web Push: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_MAILTO=mailto:<email>`.
   - Email nhắc lịch / xác minh đổi email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`.
+  - Nhắc lịch khi server ngủ (hosting miễn phí): đặt `CRON_SECRET` và cấu hình dịch vụ cron ngoài (vd cron-job.org) gọi `POST https://<domain-thật>/api/cron/reminders` mỗi 1–5 phút kèm header `X-Cron-Secret: <CRON_SECRET>`. Có thể đặt `ENABLE_INTERNAL_CRON=false` để tắt cron nội bộ trong process.
   - Cookie: mặc định `secure: true` và `sameSite: 'lax'` khi `NODE_ENV=production`; backend đã bật `app.set('trust proxy', 1)` để nhận diện đúng HTTPS và IP thật qua reverse proxy.
   - Không cần đặt `ALLOWED_ORIGINS` khi deploy cùng origin.
