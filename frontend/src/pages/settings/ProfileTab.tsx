@@ -170,7 +170,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({ profile, profileLoaded, 
             { value: '', label: t('settings.timezoneDefault', { zone: serverTimezone }) },
             ...timezoneOptions.map((tz) => ({ value: tz, label: tz })),
           ]}
-          style={{ maxWidth: 360 }}
+          style={{ width: '100%', maxWidth: 360 }}
         />
       </Form.Item>
 

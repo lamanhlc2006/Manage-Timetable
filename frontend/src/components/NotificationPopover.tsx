@@ -148,8 +148,9 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
       <Badge count={unreadCount} overflowCount={99} size="small">
         <Button
           type="text" shape="circle"
+          aria-label={t('nav.notifications')}
           icon={<BellOutlined style={{ fontSize: '18px', color: theme === 'dark' ? 'rgba(255, 255, 255, 0.65)' : '#555' }} />}
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32 }}
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40 }}
         />
       </Badge>
     </Popover>

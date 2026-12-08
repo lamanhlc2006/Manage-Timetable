@@ -153,7 +153,7 @@ export const CalendarFilterPopover: React.FC<CalendarFilterPopoverProps> = ({
   };
 
   const popoverContent = (
-    <div style={{ width: 300, padding: '4px' }}>
+    <div style={{ width: 'min(300px, calc(100vw - 24px))', padding: '4px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', paddingBottom: '8px', borderBottom: '1px solid #f0f0f0' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, fontSize: '13px', color: '#1f2937' }}>
           <FilterOutlined style={{ color: '#1890ff' }} />

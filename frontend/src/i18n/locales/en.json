@@ -50,7 +50,9 @@
     "language": "Language",
     "reminder": "⏰ Reminder",
     "theme": "Theme",
-    "viewDetails": "View details"
+    "viewDetails": "View details",
+    "mobileNav": "Mobile navigation",
+    "userMenu": "Account menu"
   },
   "auth": {
     "login": "Sign In",

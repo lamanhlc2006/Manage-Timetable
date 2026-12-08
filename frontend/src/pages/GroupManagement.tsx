@@ -16,6 +16,7 @@ import {
   GroupItem, GroupMember, GroupInvitation,
 } from '../services/groupService';
 import { useAuth } from '../context/AuthContext';
+import { useIsMobile } from '../utils/useIsMobile';
 
 const { Title, Text } = Typography;
 
@@ -33,6 +34,7 @@ export const getGroupMemberCount = (group: Pick<GroupItem, 'owner' | 'members'>)
 
 export const GroupManagement: React.FC = () => {
   const { t } = useTranslation();
+  const isMobile = useIsMobile();
   const { token } = theme.useToken();
   const [groups, setGroups] = useState<GroupItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -213,19 +215,29 @@ export const GroupManagement: React.FC = () => {
       render: (_: any, g: GroupItem) => (
         <Space size="small">
           <Tooltip title={t('group.manageMembers', 'Quản lý thành viên')}>
-            <Button size="small" icon={<TeamOutlined />} onClick={() => { setSelectedGroup(g); setMemberModalOpen(true); }} />
+            <Button
+              size={isMobile ? 'middle' : 'small'}
+              aria-label={t('group.manageMembers')}
+              icon={<TeamOutlined />}
+              onClick={() => { setSelectedGroup(g); setMemberModalOpen(true); }}
+            />
           </Tooltip>
           {isOwner(g) && (
             <>
               <Tooltip title={t('common.edit', 'Sửa')}>
-                <Button size="small" icon={<EditOutlined />} onClick={() => {
-                  setEditingGroup(g);
-                  form.setFieldsValue({ name: g.name, description: g.description, color: g.color });
-                  setModalOpen(true);
-                }} />
+                <Button
+                  size={isMobile ? 'middle' : 'small'}
+                  aria-label={t('common.edit')}
+                  icon={<EditOutlined />}
+                  onClick={() => {
+                    setEditingGroup(g);
+                    form.setFieldsValue({ name: g.name, description: g.description, color: g.color });
+                    setModalOpen(true);
+                  }}
+                />
               </Tooltip>
               <Popconfirm title={t('group.deleteConfirm', 'Xoá nhóm này?')} onConfirm={() => handleDelete(g._id)}>
-                <Button size="small" danger icon={<DeleteOutlined />} />
+                <Button size={isMobile ? 'middle' : 'small'} danger aria-label={t('common.delete')} icon={<DeleteOutlined />} />
               </Popconfirm>
             </>
           )}
@@ -275,7 +287,7 @@ export const GroupManagement: React.FC = () => {
         const canRemove = selectedGroup && (isOwner(selectedGroup) || userId === currentUserId);
         return canRemove ? (
           <Popconfirm title={t('group.removeMemberConfirm', 'Xoá thành viên?')} onConfirm={() => handleRemoveMember(selectedGroup!._id, userId)}>
-            <Button size="small" danger icon={<DeleteOutlined />} />
+            <Button size={isMobile ? 'middle' : 'small'} danger aria-label={t('common.delete')} icon={<DeleteOutlined />} />
           </Popconfirm>
         ) : null;
       },
@@ -283,31 +295,38 @@ export const GroupManagement: React.FC = () => {
   ];
 
   return (
-    <div style={{ padding: '24px', maxWidth: 900, margin: '0 auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+    <div style={{ padding: isMobile ? '4px' : '24px', maxWidth: 900, margin: '0 auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 20 }}>
         <Title level={3} style={{ margin: 0 }}>
           <TeamOutlined /> {t('group.title', 'Nhóm cộng tác')}
         </Title>
-        <Button type="primary" icon={<PlusOutlined />} style={{ borderRadius: 6 }} onClick={() => {
-          setEditingGroup(null);
-          form.resetFields();
-          setModalOpen(true);
-        }}>
+        <Button
+          type="primary"
+          size={isMobile ? 'large' : 'middle'}
+          icon={<PlusOutlined />}
+          style={{ borderRadius: 6 }}
+          onClick={() => {
+            setEditingGroup(null);
+            form.resetFields();
+            setModalOpen(true);
+          }}
+        >
           {t('group.create', 'Tạo nhóm')}
         </Button>
       </div>
 
       {invitations.length > 0 && (
-        <Card title={<><MailOutlined /> {t('group.pendingInvites')}</>} style={{ borderRadius: 12, marginBottom: 16 }}>
+        <Card title={<><MailOutlined /> {t('group.pendingInvites')}</>} style={{ borderRadius: 12, marginBottom: 16 }} styles={{ body: { padding: isMobile ? 12 : 24 } }}>
           <List
+            itemLayout={isMobile ? 'vertical' : 'horizontal'}
             dataSource={invitations}
             renderItem={(inv) => (
               <List.Item
                 actions={[
-                  <Button key="accept" type="primary" size="small" icon={<CheckOutlined />} onClick={() => handleRespond(inv.groupId, true)}>
+                  <Button key="accept" type="primary" size={isMobile ? 'middle' : 'small'} icon={<CheckOutlined />} onClick={() => handleRespond(inv.groupId, true)}>
                     {t('group.accept')}
                   </Button>,
-                  <Button key="decline" size="small" icon={<CloseOutlined />} onClick={() => handleRespond(inv.groupId, false)}>
+                  <Button key="decline" size={isMobile ? 'middle' : 'small'} icon={<CloseOutlined />} onClick={() => handleRespond(inv.groupId, false)}>
                     {t('group.decline')}
                   </Button>,
                 ]}
@@ -323,9 +342,9 @@ export const GroupManagement: React.FC = () => {
         </Card>
       )}
 
-      <Card style={{ borderRadius: 12 }}>
+      <Card style={{ borderRadius: 12 }} styles={{ body: { padding: isMobile ? 8 : 24 } }}>
         <Table
-          scroll={{ x: true }}
+          scroll={{ x: 'max-content' }}
           dataSource={groups}
           columns={columns}
           rowKey="_id"
@@ -380,6 +399,7 @@ export const GroupManagement: React.FC = () => {
 
             {/* Members table */}
             <Table
+              scroll={{ x: 'max-content' }}
               dataSource={selectedGroup.members}
               columns={memberColumns}
               rowKey={(m) => typeof m.user === 'string' ? m.user : m.user._id}
@@ -411,24 +431,51 @@ export const GroupManagement: React.FC = () => {
                 <Text strong style={{ display: 'block', marginBottom: 8 }}>
                   <UserAddOutlined /> {t('group.inviteMember')}
                 </Text>
-                <Space.Compact style={{ width: '100%' }}>
-                  <Input
-                    placeholder={t('group.usernamePlaceholder', 'Nhập username')}
-                    value={newMemberUsername}
-                    onChange={(e) => setNewMemberUsername(e.target.value)}
-                    onPressEnter={handleAddMember}
-                    style={{ flex: 1 }}
-                  />
-                  <Select value={newMemberRole} onChange={setNewMemberRole} style={{ width: 110 }}
-                    options={[
-                      { value: 'viewer', label: t('group.roleViewer') },
-                      { value: 'editor', label: t('group.roleEditor') },
-                    ]}
-                  />
-                  <Button type="primary" icon={<UserAddOutlined />} loading={addingMember} onClick={handleAddMember}>
-                    {t('group.invite')}
-                  </Button>
-                </Space.Compact>
+                {isMobile ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <Input
+                      placeholder={t('group.usernamePlaceholder', 'Nhập username')}
+                      value={newMemberUsername}
+                      onChange={(e) => setNewMemberUsername(e.target.value)}
+                      onPressEnter={handleAddMember}
+                      size="large"
+                    />
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <Select
+                        value={newMemberRole}
+                        onChange={setNewMemberRole}
+                        size="large"
+                        style={{ flex: 1, minWidth: 110 }}
+                        options={[
+                          { value: 'viewer', label: t('group.roleViewer') },
+                          { value: 'editor', label: t('group.roleEditor') },
+                        ]}
+                      />
+                      <Button type="primary" size="large" icon={<UserAddOutlined />} loading={addingMember} onClick={handleAddMember}>
+                        {t('group.invite')}
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Space.Compact style={{ width: '100%' }}>
+                    <Input
+                      placeholder={t('group.usernamePlaceholder', 'Nhập username')}
+                      value={newMemberUsername}
+                      onChange={(e) => setNewMemberUsername(e.target.value)}
+                      onPressEnter={handleAddMember}
+                      style={{ flex: 1 }}
+                    />
+                    <Select value={newMemberRole} onChange={setNewMemberRole} style={{ width: 110 }}
+                      options={[
+                        { value: 'viewer', label: t('group.roleViewer') },
+                        { value: 'editor', label: t('group.roleEditor') },
+                      ]}
+                    />
+                    <Button type="primary" icon={<UserAddOutlined />} loading={addingMember} onClick={handleAddMember}>
+                      {t('group.invite')}
+                    </Button>
+                  </Space.Compact>
+                )}
               </div>
             )}
           </>

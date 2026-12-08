@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ConfigProvider, theme as antTheme } from 'antd';
 import './i18n';
+import './styles/mobile.css';
 import { useAppLocale } from './utils/useAppLocale';
 
 import { Spin } from 'antd';

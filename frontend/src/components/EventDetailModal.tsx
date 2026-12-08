@@ -7,6 +7,7 @@ import { ScheduleEvent } from '../services/scheduleService';
 import { DEFAULT_CATEGORY } from '../constants';
 import { canModifyEvent as canModify } from '../utils/permissions';
 import { displayTag } from '../utils/tags';
+import { useIsMobile } from '../utils/useIsMobile';
 
 interface EventDetailModalProps {
   visible: boolean;
@@ -32,6 +33,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
   isAdmin,
 }) => {
   const { t } = useTranslation();
+  const isMobile = useIsMobile();
 
   if (!event) return null;
 
@@ -52,19 +54,20 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
             style={{
               width: '12px',
               height: '12px',
+              flexShrink: 0,
               borderRadius: '50%',
               backgroundColor: event.color,
               display: 'inline-block',
             }}
           />
-          <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>{event.title}</h3>
+          <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600, wordBreak: 'break-word', overflowWrap: 'anywhere' }}>{event.title}</h3>
         </div>
 
-        <table style={{ width: '100%', marginBottom: '24px', borderCollapse: 'collapse' }}>
+        <table style={{ width: '100%', tableLayout: 'fixed', marginBottom: '24px', borderCollapse: 'collapse' }}>
           <tbody>
             <tr>
-              <td style={{ width: '120px', padding: '8px 0', color: 'var(--app-text-tertiary)' }}>{t('calendar.time')}</td>
-              <td style={{ padding: '8px 0', fontWeight: 500 }}>
+              <td style={{ width: isMobile ? '96px' : '120px', padding: '8px 8px 8px 0', color: 'var(--app-text-tertiary)', verticalAlign: 'top' }}>{t('calendar.time')}</td>
+              <td style={{ padding: '8px 0', fontWeight: 500, wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
                 {event.isAllDay ? (
                   <>
                     <Tag color="blue" style={{ borderRadius: '4px', marginRight: 8 }}>{t('calendar.allDayLabel')}</Tag>
@@ -83,8 +86,8 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
             </tr>
             {event.description && (
               <tr>
-                <td style={{ padding: '8px 0', color: 'var(--app-text-tertiary)' }}>{t('calendar.notes')}</td>
-                <td style={{ padding: '8px 0' }}>{event.description}</td>
+                <td style={{ padding: '8px 8px 8px 0', color: 'var(--app-text-tertiary)', verticalAlign: 'top' }}>{t('calendar.notes')}</td>
+                <td style={{ padding: '8px 0', wordBreak: 'break-word', overflowWrap: 'anywhere' }}>{event.description}</td>
               </tr>
             )}
             <tr>
@@ -172,8 +175,8 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
               </tr>
             )}
             <tr>
-              <td style={{ padding: '8px 0', color: 'var(--app-text-tertiary)' }}>{t('calendar.createdByUser')}</td>
-              <td style={{ padding: '8px 0' }}>
+              <td style={{ padding: '8px 8px 8px 0', color: 'var(--app-text-tertiary)', verticalAlign: 'top' }}>{t('calendar.createdByUser')}</td>
+              <td style={{ padding: '8px 0', wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
                 {event.createdBy?.username} ({event.createdBy?.email})
               </td>
             </tr>
@@ -181,10 +184,11 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
         </table>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '16px' }}>
-          <div style={{ display: 'flex', gap: '8px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
             <Button
               type="default"
               danger
+              size={isMobile ? 'large' : 'middle'}
               icon={<FireOutlined />}
               onClick={() => {
                 onStartPomodoro({
@@ -193,13 +197,14 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
                   category: event.category,
                 });
               }}
-              style={{ borderRadius: '6px' }}
+              style={{ borderRadius: '6px', ...(isMobile ? { flex: '1 1 140px' } : {}) }}
             >
               {t('calendar.focusPomodoro')}
             </Button>
             {canModifyEvent && onToggleStatus && (
               <Button
                 type={event.status === 'completed' ? 'default' : 'primary'}
+                size={isMobile ? 'large' : 'middle'}
                 icon={event.status === 'completed' ? <UndoOutlined /> : <CheckCircleOutlined />}
                 onClick={() => onToggleStatus(
                   event._id,
@@ -207,6 +212,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
                 )}
                 style={{
                   borderRadius: '6px',
+                  ...(isMobile ? { flex: '1 1 140px' } : {}),
                   ...(event.status !== 'completed' ? { background: '#52c41a', borderColor: '#52c41a' } : {}),
                 }}
               >
@@ -216,7 +222,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
           </div>
 
           {canModifyEvent ? (
-            <div style={{ display: 'flex', gap: '12px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
               <Popconfirm
                 title={t('calendar.deleteConfirm', 'Bạn có chắc chắn muốn xóa?')}
                 onConfirm={onDelete}
@@ -225,17 +231,19 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
               >
                 <Button
                   danger
+                  size={isMobile ? 'large' : 'middle'}
                   icon={<DeleteOutlined />}
-                  style={{ borderRadius: '6px' }}
+                  style={{ borderRadius: '6px', ...(isMobile ? { flex: '1 1 120px' } : {}) }}
                 >
                   {t('common.delete')}
                 </Button>
               </Popconfirm>
               <Button
                 type="primary"
+                size={isMobile ? 'large' : 'middle'}
                 icon={<EditOutlined />}
                 onClick={onEdit}
-                style={{ borderRadius: '6px' }}
+                style={{ borderRadius: '6px', ...(isMobile ? { flex: '1 1 120px' } : {}) }}
               >
                 {t('common.edit')}
               </Button>

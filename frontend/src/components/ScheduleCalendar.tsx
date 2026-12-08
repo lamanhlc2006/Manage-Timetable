@@ -767,7 +767,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
     @media (max-width: 767px) {
       .fc .fc-toolbar { flex-wrap: wrap !important; gap: 8px !important; margin-bottom: 12px !important; }
       .fc .fc-toolbar-title { font-size: 1rem !important; }
-      .fc .fc-button { padding: 4px 8px !important; font-size: 12px !important; }
+      .fc .fc-button { padding: 6px 10px !important; font-size: 12px !important; min-height: 38px !important; }
     }
   `;
 
@@ -810,21 +810,23 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
             onSelectedTagsChange={setActiveTagFilters}
           />
 
-          <Tooltip title={t('calendar.shortcutsTooltip')}>
-            <Tag
-              color="blue"
-              style={{ cursor: 'pointer', padding: '2px 8px', borderRadius: '6px', margin: 0, fontSize: '12px' }}
-              onClick={() => setIsHelpModalVisible(true)}
-            >
-              <kbd>?</kbd> {t('calendar.shortcutsBtn')}
-            </Tag>
-          </Tooltip>
+          {!isMobile && (
+            <Tooltip title={t('calendar.shortcutsTooltip')}>
+              <Tag
+                color="blue"
+                style={{ cursor: 'pointer', padding: '2px 8px', borderRadius: '6px', margin: 0, fontSize: '12px' }}
+                onClick={() => setIsHelpModalVisible(true)}
+              >
+                <kbd>?</kbd> {t('calendar.shortcutsBtn')}
+              </Tag>
+            </Tooltip>
+          )}
         </div>
 
         {isMobile ? (
           // UI-02: on phones only "create" stays visible, everything else goes into a menu
           <Space size="small">
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => handleOpenCreateModal()} style={{ borderRadius: '6px' }}>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => handleOpenCreateModal()} style={{ borderRadius: '6px', minHeight: 40 }}>
               {t('calendar.createEvent')}
             </Button>
             <Dropdown
@@ -834,7 +836,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
                 onClick: ({ key }) => secondaryActions.find((a) => a.key === key)?.onClick(),
               }}
             >
-              <Button icon={<MoreOutlined />} aria-label={t('calendar.moreActions')} style={{ borderRadius: '6px' }} />
+              <Button icon={<MoreOutlined />} aria-label={t('calendar.moreActions')} style={{ borderRadius: '6px', minWidth: 40, minHeight: 40 }} />
             </Dropdown>
           </Space>
         ) : (
@@ -873,7 +875,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
           />
         </Spin>
       ) : (
-      <div style={{ background: 'var(--app-bg-container)', padding: isMobile ? '10px' : '16px', borderRadius: '12px', border: '1px solid var(--app-border-secondary)', position: 'relative', minHeight: '650px' }}>
+      <div style={{ background: 'var(--app-bg-container)', padding: isMobile ? '8px' : '16px', borderRadius: '12px', border: '1px solid var(--app-border-secondary)', position: 'relative', minHeight: isMobile ? 'auto' : '650px' }}>
         <Spin spinning={loading} tip={t('common.loading')}>
           <FullCalendar
             ref={calendarRef}

@@ -20,11 +20,13 @@ import { TagsTab } from './settings/TagsTab';
 import { NotificationsTab } from './settings/NotificationsTab';
 import { GoogleSyncTab } from './settings/GoogleSyncTab';
 import { EmailVerificationNotice } from '../components/EmailVerificationNotice';
+import { useIsMobile } from '../utils/useIsMobile';
 
 const { Title, Paragraph } = Typography;
 
 export const Settings: React.FC = () => {
   const { t } = useTranslation();
+  const isMobile = useIsMobile();
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
 
@@ -180,6 +182,7 @@ export const Settings: React.FC = () => {
           borderRadius: '12px',
           boxShadow: '0 4px 20px rgba(0,0,0,0.05)',
         }}
+        styles={{ body: { padding: isMobile ? 12 : 24 } }}
       >
         <Tabs defaultActiveKey={initialTab} items={tabsItems} />
       </Card>

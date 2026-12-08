@@ -113,7 +113,7 @@ export const GoogleSyncTab: React.FC = () => {
       >
         {googleStatus.connected ? (
           <Space direction="vertical" style={{ width: '100%' }} size="middle">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <Space>
                 <CheckCircleOutlined style={{ color: '#52c41a', fontSize: '18px' }} />
                 <Text strong style={{ color: '#52c41a' }}>{t('settings.googleConnected')}</Text>
@@ -121,7 +121,7 @@ export const GoogleSyncTab: React.FC = () => {
               <Tag color="success">{t('settings.googleActiveTag')}</Tag>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#fafafa', padding: '12px 16px', borderRadius: '6px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, background: 'var(--app-fill-alter, #fafafa)', padding: '12px 16px', borderRadius: '6px' }}>
               <div>
                 <Text strong style={{ display: 'block' }}>{t('settings.googleAutoSync')}</Text>
                 <Text type="secondary" style={{ fontSize: '12px' }}>
@@ -137,7 +137,7 @@ export const GoogleSyncTab: React.FC = () => {
               </Text>
             )}
 
-            <Space style={{ marginTop: '8px' }}>
+            <Space wrap style={{ marginTop: '8px' }}>
               <Button
                 type="primary"
                 icon={<SyncOutlined spin={syncingNow} />}

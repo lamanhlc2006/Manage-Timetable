@@ -50,7 +50,9 @@
     "language": "Ngôn ngữ",
     "reminder": "⏰ Nhắc nhở",
     "theme": "Giao diện",
-    "viewDetails": "Xem chi tiết"
+    "viewDetails": "Xem chi tiết",
+    "mobileNav": "Điều hướng di động",
+    "userMenu": "Menu tài khoản"
   },
   "auth": {
     "login": "Đăng nhập",
