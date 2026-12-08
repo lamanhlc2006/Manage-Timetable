@@ -1,9 +1,11 @@
 import dotenv from 'dotenv';
 import http from 'http';
+import path from 'path';
 import mongoose from 'mongoose';
 
-// Load environment variables immediately
+// Load environment variables immediately (supports running from either repo root or backend/)
 dotenv.config();
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 import { connectDB } from './config/db';
 import { createApp } from './app';

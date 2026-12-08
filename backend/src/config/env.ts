@@ -36,6 +36,10 @@ export const envSchema = z
       z.enum(['development', 'production', 'test']).default('development')
     ),
     PORT: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(65535).default(5000)),
+    LOG_LEVEL: z.preprocess(
+      emptyToUndefined,
+      z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional()
+    ),
     APP_TIMEZONE: optionalString().refine((val) => !val || isValidTimezone(val), {
       message: 'APP_TIMEZONE must be a valid IANA timezone',
     }),
@@ -70,6 +74,9 @@ export const envSchema = z
     SEED: z.preprocess(emptyToUndefined, z.enum(['true', 'false']).optional()),
     SEED_ADMIN_PASSWORD: optionalString(),
     SEED_USER_PASSWORD: optionalString(),
+    FRONTEND_URL: optionalString().refine((val) => !val || isValidHttpUrl(val), {
+      message: 'FRONTEND_URL must be a valid http(s) URL',
+    }),
     ALLOWED_ORIGINS: optionalString().refine(
       (val) =>
         !val ||
@@ -80,6 +87,8 @@ export const envSchema = z
           .every(isValidHttpUrl),
       { message: 'ALLOWED_ORIGINS must be a comma-separated list of http(s) URLs' }
     ),
+    COOKIE_SECURE: z.preprocess(emptyToUndefined, z.enum(['true', 'false']).optional()),
+    COOKIE_SAMESITE: z.preprocess(emptyToUndefined, z.enum(['lax', 'strict', 'none']).optional()),
     GOOGLE_CLIENT_ID: optionalString(),
     GOOGLE_CLIENT_SECRET: optionalString(),
     GOOGLE_REDIRECT_URI: optionalString().refine((val) => !val || isValidHttpUrl(val), {
@@ -136,6 +145,14 @@ export const envSchema = z
         code: 'custom',
         path: [data.VAPID_PUBLIC_KEY ? 'VAPID_PRIVATE_KEY' : 'VAPID_PUBLIC_KEY'],
         message: 'VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY must both be configured together',
+      });
+    }
+
+    if (data.COOKIE_SAMESITE === 'none' && data.COOKIE_SECURE === 'false') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['COOKIE_SECURE'],
+        message: 'COOKIE_SECURE cannot be false when COOKIE_SAMESITE is none',
       });
     }
   });

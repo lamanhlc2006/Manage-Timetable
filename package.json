@@ -1,0 +1,18 @@
+{
+  "name": "manage-timetable",
+  "private": true,
+  "description": "Timetable & Schedule Management System (full-stack same-origin bundle)",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "install:all": "npm --prefix backend install && npm --prefix frontend install",
+    "ci:install": "npm --prefix backend ci && npm --prefix frontend ci",
+    "build:frontend": "npm --prefix frontend run build",
+    "build:backend": "npm --prefix backend run build",
+    "build": "npm run build:frontend && npm run build:backend",
+    "start": "npm --prefix backend start",
+    "test": "npm --prefix backend test && npm --prefix frontend test",
+    "lint": "npm --prefix frontend run lint"
+  }
+}

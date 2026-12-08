@@ -3,6 +3,7 @@ import { Server as SocketIOServer, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User';
 import { isIssuedBeforePasswordChange } from '../middlewares/authMiddleware';
+import { createCorsDelegate } from '../utils/cors';
 
 let io: SocketIOServer | null = null;
 
@@ -42,25 +43,8 @@ export const isSocketSessionStale = async (socket: Pick<Socket, 'data'>): Promis
 };
 
 export const initSocket = (httpServer: HttpServer): SocketIOServer => {
-  const rawOrigins = process.env.ALLOWED_ORIGINS
-    ? process.env.ALLOWED_ORIGINS.split(',')
-    : ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:3000', 'http://127.0.0.1:3000'];
-
-  // Filter out wildcard '*' — not allowed with credentials: true (CORS spec violation)
-  const allowedOrigins = rawOrigins.filter(o => o.trim() !== '*');
-
   io = new SocketIOServer(httpServer, {
-    cors: {
-      origin: (origin, callback) => {
-        if (!origin) return callback(null, true);
-        if (allowedOrigins.indexOf(origin) !== -1) {
-          callback(null, true);
-        } else {
-          callback(new Error('Not allowed by CORS'));
-        }
-      },
-      credentials: true,
-    },
+    cors: createCorsDelegate(),
   });
 
   // Socket Authentication Middleware — the httpOnly `accessToken` cookie is the only
