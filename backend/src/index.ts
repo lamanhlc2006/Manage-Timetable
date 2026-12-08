@@ -11,12 +11,22 @@ import { initSocket } from './config/socket';
 import { startReminderCron } from './services/reminderCron';
 import { startGoogleSyncCron } from './services/googleCalendarService';
 import { seedTemplates } from './seeds/templateSeeds';
+import { seedCategories } from './seeds/categorySeeds';
+import { validateEnv } from './config/env';
 import { assertTokenEncryptionConfig } from './utils/crypto';
 
 // Never let a stray promise kill the process silently (OPS-10)
 process.on('unhandledRejection', (reason) => {
   console.error('Unhandled promise rejection:', reason);
 });
+
+let env: ReturnType<typeof validateEnv>;
+try {
+  env = validateEnv();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+}
 
 // Refuse to start with a config that would store Google tokens in plaintext
 assertTokenEncryptionConfig();
@@ -31,7 +41,7 @@ const server = http.createServer(app);
 const io = initSocket(server);
 
 // Port configuration
-const PORT = process.env.PORT || 5000;
+const PORT = env.PORT;
 
 server.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
@@ -53,6 +63,7 @@ const startBackgroundWork = async () => {
   // Google auto-sync every 15 minutes (INT-04)
   googleSyncTask = startGoogleSyncCron();
   await seedTemplates();
+  await seedCategories();
 };
 startBackgroundWork().catch((err) => console.error('Startup error:', err));
 

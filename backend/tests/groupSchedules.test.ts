@@ -12,7 +12,14 @@ jest.mock('../src/models/User', () => ({
   User: { findById: jest.fn(), find: jest.fn() },
 }));
 jest.mock('../src/models/Notification', () => ({
-  Notification: { create: jest.fn(), insertMany: jest.fn() },
+  Notification: { create: jest.fn(), insertMany: jest.fn(), deleteMany: jest.fn().mockResolvedValue({}) },
+}));
+jest.mock('../src/models/FocusSession', () => ({
+  __esModule: true,
+  default: { updateMany: jest.fn().mockResolvedValue({}) },
+}));
+jest.mock('../src/models/ReminderLog', () => ({
+  ReminderLog: { deleteMany: jest.fn().mockResolvedValue({}) },
 }));
 jest.mock('../src/services/googleCalendarService', () => ({
   queueGoogleDeletes: jest.fn().mockResolvedValue(undefined),
@@ -89,7 +96,7 @@ const thenable = (value: any) => {
   const p: any = Promise.resolve(value);
   p.populate = () => thenable(value);
   p.lean = () => Promise.resolve(value);
-  p.select = () => Promise.resolve(value);
+  p.select = () => thenable(value);
   return p;
 };
 
@@ -97,6 +104,7 @@ beforeEach(() => {
   (Group.findById as jest.Mock).mockResolvedValue(group);
   (User.findById as jest.Mock).mockReturnValue({ select: () => Promise.resolve({ bufferMinutes: 0 }) });
   (checkScheduleConflicts as jest.Mock).mockResolvedValue([]);
+  (Schedule.find as jest.Mock).mockReturnValue(thenable([]));
   (Schedule.create as jest.Mock).mockImplementation(async (data: any) => ({ _id: 'new1', ...data }));
 });
 

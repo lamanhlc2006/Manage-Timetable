@@ -3,7 +3,7 @@
 Agent code làm **đúng 1 task mỗi lần chạy**: task đầu tiên còn `[ ]` từ trên xuống. Quy trình chi tiết: [AGENTS.md](AGENTS.md).
 Chi tiết từng mã lỗi: `docs/analysis/NN_*.md` (cột số `NN` ghi bên cạnh).
 
-**Nhánh đợt hiện tại:** `fix/i18n-medium` (tách từ `main`).
+**Nhánh đợt hiện tại:** `fix/batch-02` (tách từ `main`, đợt 2). Đợt 1 đã merge vào `main` (PR #2).
 
 Ký hiệu: `[ ]` chưa làm · `[x]` đã commit trên máy · `[~]` làm một phần / bị chặn (ghi lý do ngay dưới).
 
@@ -18,11 +18,11 @@ Ký hiệu: `[ ]` chưa làm · `[x]` đã commit trên máy · `[~]` làm một
 
 ## Đợt 2 — xong thì dừng, chờ Claude review
 
-- [ ] **T06** · 02 · `CAL-28`, `CAL-29`, `CAL-30`, `CAL-31` — validate giới hạn, xung đột đồng thời, dọn dữ liệu khi xoá, pagination/range.
-- [ ] **T07** · 02/09 · `CAL-11`, `CAL-12`, `CAL-13`, `CAL-14`, `POM-06` — toolbar mobile, Pomodoro trùng, mode week, trang legacy.
-- [ ] **T08** · 03 · `REC-10`, `REC-11` — `instanceDate` qua zod, type `custom`, so exceptions.
-- [ ] **T09** · 04 · `CAT-03`, `CAT-04`, `FLT-02`, `FLT-03` — seed race, quyền category, debounce, text index.
-- [ ] **T10** · 05/12 · `NOT-07`, `NOT-08`, `NOT-09`, `NOT-10`, `NOT-12`, `OPS-16` — trạng thái push, modal sắp tới, bỏ polling, TTL/index, env.
+- [x] **T06** · 02 · `CAL-28`, `CAL-29`, `CAL-30`, `CAL-31` — validate giới hạn, xung đột đồng thời, dọn dữ liệu khi xoá, pagination/range.
+- [x] **T07** · 02/09 · `CAL-11`, `CAL-12`, `CAL-13`, `CAL-14`, `POM-06` — toolbar mobile, Pomodoro trùng, mode week, trang legacy.
+- [x] **T08** · 03 · `REC-10`, `REC-11` — `instanceDate` qua zod, type `custom`, so exceptions.
+- [x] **T09** · 04 · `CAT-03`, `CAT-04`, `FLT-02`, `FLT-03` — seed race, quyền category, debounce, text index.
+- [x] **T10** · 05/12 · `NOT-07`, `NOT-08`, `NOT-09`, `NOT-10`, `NOT-12`, `OPS-16` — trạng thái push, modal sắp tới, bỏ polling, TTL/index, env.
 
 ## Đợt 3 — xong thì dừng, chờ Claude review
 

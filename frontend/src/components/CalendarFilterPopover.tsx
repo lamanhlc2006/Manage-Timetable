@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { Popover, Button, Badge, Input, Select, Switch, Tag, Space } from 'antd';
 import { FilterOutlined, SearchOutlined, CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined } from '@ant-design/icons';
 import { CategoryItem } from '../services/categoryService';
@@ -52,6 +52,15 @@ export const CalendarFilterPopover: React.FC<CalendarFilterPopoverProps> = ({
   const internalSearchRef = useRef<any>(null);
   const searchRef = externalSearchRef || internalSearchRef;
 
+  const clearDebounceTimer = useCallback(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearDebounceTimer, [clearDebounceTimer]);
+
   const activeFilterCount =
     (keyword.trim() ? 1 : 0) +
     (categories.length > 0 ? 1 : 0) +
@@ -86,10 +95,9 @@ export const CalendarFilterPopover: React.FC<CalendarFilterPopoverProps> = ({
   const handleKeywordChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setKeyword(value);
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-    }
+    clearDebounceTimer();
     debounceTimerRef.current = setTimeout(() => {
+      debounceTimerRef.current = null;
       triggerFilterChange(value, categories, priority, currentRange);
     }, 500);
   };
@@ -133,6 +141,7 @@ export const CalendarFilterPopover: React.FC<CalendarFilterPopoverProps> = ({
   };
 
   const handleClearFilters = () => {
+    clearDebounceTimer();
     setKeyword('');
     setCategories([]);
     setPriority([]);

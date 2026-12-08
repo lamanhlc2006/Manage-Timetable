@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal, List, Badge, Tag, Button, Typography, Space, Empty } from 'antd';
+import { Modal, List, Badge, Tag, Button, Typography, Space, Empty, Checkbox } from 'antd';
 import { CalendarOutlined, ClockCircleOutlined, BellOutlined, CheckCircleOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { ScheduleEvent } from '../services/scheduleService';
@@ -13,6 +13,8 @@ interface UpcomingEventsModalProps {
   events: ScheduleEvent[];
   onClose: () => void;
   onSelectEvent?: (event: ScheduleEvent) => void;
+  dontAutoShow?: boolean;
+  onToggleDontAutoShow?: (disabled: boolean) => void;
 }
 
 export const UpcomingEventsModal: React.FC<UpcomingEventsModalProps> = ({
@@ -20,6 +22,8 @@ export const UpcomingEventsModal: React.FC<UpcomingEventsModalProps> = ({
   events,
   onClose,
   onSelectEvent,
+  dontAutoShow = false,
+  onToggleDontAutoShow,
 }) => {
   const { t } = useTranslation();
   const { dayjsLocale } = useAppLocale();
@@ -28,11 +32,29 @@ export const UpcomingEventsModal: React.FC<UpcomingEventsModalProps> = ({
     <Modal
       open={visible}
       onCancel={onClose}
-      footer={[
-        <Button key="close" type="primary" onClick={onClose} icon={<CheckCircleOutlined />}>
-          {t('upcomingModal.understandBtn', 'Đã hiểu')}
-        </Button>,
-      ]}
+      footer={
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: onToggleDontAutoShow ? 'space-between' : 'flex-end',
+            alignItems: 'center',
+            gap: '12px',
+            flexWrap: 'wrap',
+          }}
+        >
+          {onToggleDontAutoShow && (
+            <Checkbox
+              checked={dontAutoShow}
+              onChange={(e) => onToggleDontAutoShow(e.target.checked)}
+            >
+              {t('upcomingModal.dontShowLabel')}
+            </Checkbox>
+          )}
+          <Button key="close" type="primary" onClick={onClose} icon={<CheckCircleOutlined />}>
+            {t('upcomingModal.understandBtn', 'Đã hiểu')}
+          </Button>
+        </div>
+      }
       title={
         <Space size={8}>
           <BellOutlined style={{ color: '#fa8c16', fontSize: '20px' }} />

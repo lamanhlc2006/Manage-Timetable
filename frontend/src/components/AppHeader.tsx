@@ -7,6 +7,8 @@ import {
   BellOutlined,
   DisconnectOutlined,
   FireOutlined,
+  CoffeeOutlined,
+  SmileOutlined,
   SunOutlined,
   MoonOutlined,
 } from '@ant-design/icons';
@@ -14,9 +16,18 @@ import { useTranslation } from 'react-i18next';
 import { LanguageSelector } from './LanguageSelector';
 import { NotificationPopover } from './NotificationPopover';
 import { NotificationItem } from '../services/notificationService';
+import { formatPomodoroTime, PomodoroMode } from '../context/PomodoroContext';
 
 const { Header } = Layout;
 const { Text } = Typography;
+
+export interface HeaderPomodoroStatus {
+  isActive: boolean;
+  isRunning: boolean;
+  timeLeft: number;
+  mode: PomodoroMode;
+  title: string;
+}
 
 interface AppHeaderProps {
   theme: 'light' | 'dark';
@@ -35,9 +46,11 @@ interface AppHeaderProps {
   onNotificationClick: (item: NotificationItem) => void;
   // Push notification props
   pushPermission: NotificationPermission;
+  pushSubscribed?: boolean;
   onTogglePush: () => void;
   // Action props
   onPomodoroOpen: () => void;
+  pomodoroStatus?: HeaderPomodoroStatus;
   onLogout: () => void;
   onNavigateHome: () => void;
 }
@@ -57,12 +70,86 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onDeleteNotif,
   onNotificationClick,
   pushPermission,
+  pushSubscribed,
   onTogglePush,
   onPomodoroOpen,
+  pomodoroStatus,
   onLogout,
   onNavigateHome,
 }) => {
   const { t } = useTranslation();
+  const isPushEnabled = pushSubscribed ?? (pushPermission === 'granted');
+
+  const renderPomodoroTrigger = () => {
+    if (pomodoroStatus?.isActive) {
+      const modeIcon =
+        pomodoroStatus.mode === 'focus' ? (
+          <FireOutlined />
+        ) : pomodoroStatus.mode === 'shortBreak' ? (
+          <CoffeeOutlined />
+        ) : (
+          <SmileOutlined />
+        );
+      const accentColor =
+        pomodoroStatus.mode === 'focus'
+          ? '#ff4d4f'
+          : pomodoroStatus.mode === 'shortBreak'
+          ? '#52c41a'
+          : '#722ed1';
+
+      return (
+        <Tooltip title={t('pomodoro.miniTimerTooltip', { title: pomodoroStatus.title })}>
+          <Button
+            type="default"
+            size="small"
+            shape="round"
+            onClick={onPomodoroOpen}
+            icon={modeIcon}
+            data-testid="pomodoro-mini-timer"
+            aria-label={t('pomodoro.miniTimerTooltip', { title: pomodoroStatus.title })}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              height: isMobile ? 28 : 32,
+              padding: isMobile ? '0 8px' : '0 12px',
+              borderColor: accentColor,
+              color: accentColor,
+              fontFamily: 'monospace',
+              fontWeight: 600,
+              fontSize: isMobile ? '12px' : '13px',
+              opacity: pomodoroStatus.isRunning ? 1 : 0.85,
+            }}
+          >
+            <span>{formatPomodoroTime(pomodoroStatus.timeLeft)}</span>
+            {!pomodoroStatus.isRunning && !isMobile && (
+              <span style={{ fontFamily: 'sans-serif', fontSize: '11px', fontWeight: 500 }}>
+                ({t('pomodoro.pausedShort')})
+              </span>
+            )}
+          </Button>
+        </Tooltip>
+      );
+    }
+
+    return (
+      <Tooltip title={t('nav.focusMode')}>
+        <Button
+          type="text"
+          shape="circle"
+          onClick={onPomodoroOpen}
+          aria-label={t('nav.focusMode')}
+          icon={<FireOutlined style={{ fontSize: '18px', color: '#ff4d4f' }} />}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            ...(isMobile ? { width: 32, height: 32 } : {}),
+          }}
+        />
+      </Tooltip>
+    );
+  };
 
   const mobileUserPopoverContent = (
     <div style={{ width: 220, padding: '4px' }}>
@@ -97,10 +184,10 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <Text style={{ fontSize: '12px', color: 'var(--app-text-secondary)' }}>Web Push:</Text>
           <Button type="text" size="small" onClick={onTogglePush}
-            icon={<BellOutlined style={{ color: pushPermission === 'granted' ? '#52c41a' : '#555' }} />}
+            icon={<BellOutlined style={{ color: isPushEnabled ? '#52c41a' : '#555' }} />}
             style={{ fontSize: '12px' }}
           >
-            {pushPermission === 'granted' ? t('nav.webPushOn') : t('nav.webPushOff')}
+            {isPushEnabled ? t('nav.webPushOn') : t('nav.webPushOff')}
           </Button>
         </div>
 
@@ -144,12 +231,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
         {isMobile ? (
           <>
-            <Tooltip title={t('nav.focusMode')}>
-              <Button type="text" shape="circle" onClick={onPomodoroOpen}
-                icon={<FireOutlined style={{ fontSize: '18px', color: '#ff4d4f' }} />}
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32 }}
-              />
-            </Tooltip>
+            {renderPomodoroTrigger()}
 
             <NotificationPopover
               notifications={notifications} loading={loadingNotifs}
@@ -166,21 +248,16 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </>
         ) : (
           <>
-            <Tooltip title={pushPermission === 'granted' ? t('nav.webPushEnabled') : t('nav.enableWebPush')}>
+            <Tooltip title={isPushEnabled ? t('nav.webPushEnabled') : t('nav.enableWebPush')}>
               <Button type="text" shape="circle" onClick={onTogglePush}
-                icon={<BellOutlined style={{ fontSize: '18px', color: pushPermission === 'granted' ? '#52c41a' : (theme === 'dark' ? 'rgba(255, 255, 255, 0.65)' : '#555') }} />}
+                icon={<BellOutlined style={{ fontSize: '18px', color: isPushEnabled ? '#52c41a' : (theme === 'dark' ? 'rgba(255, 255, 255, 0.65)' : '#555') }} />}
                 style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
               />
             </Tooltip>
 
             <LanguageSelector size="small" />
 
-            <Tooltip title={t('nav.focusMode')}>
-              <Button type="text" shape="circle" onClick={onPomodoroOpen}
-                icon={<FireOutlined style={{ fontSize: '18px', color: '#ff4d4f' }} />}
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-              />
-            </Tooltip>
+            {renderPomodoroTrigger()}
 
             <Tooltip title={theme === 'dark' ? t('nav.lightMode') : t('nav.darkMode')}>
               <Button type="text" shape="circle" onClick={toggleTheme}

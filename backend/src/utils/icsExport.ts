@@ -43,7 +43,7 @@ export const buildRRule = (recurrence: any, startTime: Date, timeZone: string): 
       } else if (recurrence.type === 'weekly') {
         parts.push('FREQ=WEEKLY', `INTERVAL=${interval}`);
       } else {
-        parts.push('FREQ=DAILY', 'INTERVAL=1'); // custom without days behaves as every day
+        return null;
       }
       break;
     case 'monthly': {

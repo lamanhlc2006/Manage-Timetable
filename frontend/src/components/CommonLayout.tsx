@@ -1,9 +1,11 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Layout, notification as antdNotification, Button } from 'antd';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import timezone from 'dayjs/plugin/timezone';
 import {
   CalendarOutlined,
   UserOutlined,
-  PlusCircleOutlined,
   BarChartOutlined,
   SettingOutlined,
   BellOutlined,
@@ -11,11 +13,17 @@ import {
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { PomodoroModal } from './PomodoroModal';
+import { PomodoroProvider, usePomodoro } from '../context/PomodoroContext';
 import { UpcomingEventsModal } from './UpcomingEventsModal';
 import { AppHeader } from './AppHeader';
 import { AppSidebar } from './AppSidebar';
 import { MobileBottomNav } from './MobileBottomNav';
-import { requestNotificationPermission, subscribeUserToWebPush, unsubscribeUserFromWebPush } from '../utils/pwaHelper';
+import {
+  getWebPushSubscriptionStatus,
+  requestNotificationPermission,
+  subscribeUserToWebPush,
+  unsubscribeUserFromWebPush,
+} from '../utils/pwaHelper';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useTheme } from '../context/ThemeContext';
 import { playChimeSound } from '../utils/soundHelper';
@@ -28,16 +36,41 @@ import {
   NotificationItem,
 } from '../services/notificationService';
 import { getUpcomingSchedules, ScheduleEvent } from '../services/scheduleService';
-import { subscribeToScheduleEvents, disconnectSocket } from '../services/socketService';
+import { subscribeToScheduleEvents, disconnectSocket, getSocket } from '../services/socketService';
 import { clearUserSessionData } from '../utils/sessionCleanup';
 import { useAppLocale } from '../utils/useAppLocale';
 
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
 const { Content } = Layout;
 
-export const CommonLayout: React.FC = () => {
+const getUpcomingLastShownKey = (userId: string) => `upcomingModalLastShown:${userId}`;
+const getUpcomingDisabledKey = (userId: string) => `upcomingModalDisabled:${userId}`;
+
+const getTodayDateKey = (userTimezone?: string): string => {
+  if (userTimezone) {
+    try {
+      return dayjs().tz(userTimezone).format('YYYY-MM-DD');
+    } catch {
+      // Fallback to browser local date if user timezone string is invalid
+    }
+  }
+  return dayjs().format('YYYY-MM-DD');
+};
+
+const CommonLayoutContent: React.FC = () => {
   const { t } = useTranslation();
   useAppLocale();
   const { theme, toggleTheme } = useTheme();
+  const {
+    openPomodoro,
+    isActive: pomodoroActive,
+    isRunning: pomodoroRunning,
+    timeLeft: pomodoroTimeLeft,
+    mode: pomodoroMode,
+    customTitle: pomodoroTitle,
+  } = usePomodoro();
   const [collapsed, setCollapsed] = useState(false);
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -46,13 +79,16 @@ export const CommonLayout: React.FC = () => {
   const location = useLocation();
 
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
-  const [pomodoroOpen, setPomodoroOpen] = useState<boolean>(false);
   const [pushPermission, setPushPermission] = useState<NotificationPermission>(
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'default'
   );
+  const [pushSubscribed, setPushSubscribed] = useState<boolean>(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [upcomingEvents, setUpcomingEvents] = useState<ScheduleEvent[]>([]);
   const [isUpcomingModalVisible, setIsUpcomingModalVisible] = useState<boolean>(false);
+  const [dontAutoShowUpcoming, setDontAutoShowUpcoming] = useState<boolean>(false);
+  const pathnameRef = useRef(location.pathname);
+  pathnameRef.current = location.pathname;
 
   // ============ Side Effects ============
   useEffect(() => {
@@ -112,17 +148,62 @@ export const CommonLayout: React.FC = () => {
   }, [userId]);
 
   useEffect(() => {
+    let cancelled = false;
+    getWebPushSubscriptionStatus().then((subscribed) => {
+      if (!cancelled) {
+        setPushSubscribed(subscribed);
+        if (typeof window !== 'undefined' && 'Notification' in window) {
+          setPushPermission(Notification.permission);
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!userId) return;
     loadNotifications();
-    const interval = setInterval(loadNotifications, 30000);
-    return () => clearInterval(interval);
   }, [loadNotifications, userId]);
 
   useEffect(() => {
     if (!userId) return;
+    let fallbackInterval: ReturnType<typeof setInterval> | null = null;
+    let wasDisconnected = false;
+
+    const stopFallbackPolling = () => {
+      if (fallbackInterval) {
+        clearInterval(fallbackInterval);
+        fallbackInterval = null;
+      }
+    };
+
+    const startFallbackPolling = () => {
+      if (fallbackInterval) return;
+      fallbackInterval = setInterval(() => {
+        if (!getSocket()?.connected) {
+          void loadNotifications();
+        } else {
+          stopFallbackPolling();
+        }
+      }, 30000);
+    };
+
     const unsubscribe = subscribeToScheduleEvents({
+      onConnect: () => {
+        stopFallbackPolling();
+        if (wasDisconnected) {
+          wasDisconnected = false;
+          void loadNotifications();
+        }
+      },
+      onDisconnect: () => {
+        wasDisconnected = true;
+        startFallbackPolling();
+      },
       onNotificationNew: (newNotif) => {
-        setNotifications((prev) => [newNotif, ...prev]);
+        setNotifications((prev) => [newNotif, ...prev.filter((item) => item._id !== newNotif._id)]);
 
         // Show toast + play sound for reminder notifications
         if (newNotif.type === 'reminder') {
@@ -140,7 +221,7 @@ export const CommonLayout: React.FC = () => {
                   icon={<BellOutlined />}
                   onClick={() => {
                     antdNotification.destroy(notifKey);
-                    if (location.pathname !== '/dashboard') {
+                    if (pathnameRef.current !== '/dashboard') {
                       navigate('/dashboard');
                     }
                   }}
@@ -156,16 +237,36 @@ export const CommonLayout: React.FC = () => {
         }
       },
     });
-    return () => { unsubscribe(); };
-  }, [userId, t, navigate, location.pathname]);
 
-  // Upcoming events check
+    if (!getSocket()?.connected) {
+      startFallbackPolling();
+    }
+
+    return () => {
+      stopFallbackPolling();
+      unsubscribe();
+    };
+  }, [userId, t, navigate, loadNotifications]);
+
+  // Upcoming events check (once per day unless disabled)
   useEffect(() => {
     if (!userId) return;
+    if (localStorage.getItem(getUpcomingDisabledKey(userId)) === 'true') {
+      setDontAutoShowUpcoming(true);
+      return;
+    }
+    setDontAutoShowUpcoming(false);
+    const today = getTodayDateKey(user?.timezone);
+    if (localStorage.getItem(getUpcomingLastShownKey(userId)) === today) {
+      return;
+    }
+
+    let cancelled = false;
     const checkUpcoming = async () => {
       try {
         const upcoming = await getUpcomingSchedules();
-        if (upcoming && upcoming.length > 0) {
+        if (!cancelled && upcoming && upcoming.length > 0) {
+          localStorage.setItem(getUpcomingLastShownKey(userId), today);
           setUpcomingEvents(upcoming);
           setIsUpcomingModalVisible(true);
         }
@@ -174,7 +275,10 @@ export const CommonLayout: React.FC = () => {
       }
     };
     checkUpcoming();
-  }, [userId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, user?.timezone]);
 
   // ============ Handlers ============
   const handleMarkRead = async (id: string, e?: React.MouseEvent) => {
@@ -218,17 +322,31 @@ export const CommonLayout: React.FC = () => {
   };
 
   const handleTogglePushNotifications = async () => {
-    if (pushPermission === 'granted') {
-      await unsubscribeUserFromWebPush();
-      setPushPermission('default');
+    if (pushSubscribed) {
+      const unsubscribed = await unsubscribeUserFromWebPush();
+      if (unsubscribed) {
+        setPushSubscribed(false);
+      }
     } else {
       const success = await subscribeUserToWebPush();
-      if (success) {
-        setPushPermission('granted');
-      } else {
+      setPushSubscribed(success);
+      if (!success) {
         const permission = await requestNotificationPermission();
         setPushPermission(permission);
+      } else if (typeof window !== 'undefined' && 'Notification' in window) {
+        setPushPermission(Notification.permission);
       }
+    }
+  };
+
+  const handleToggleDontAutoShowUpcoming = (disabled: boolean) => {
+    setDontAutoShowUpcoming(disabled);
+    if (!userId) return;
+    const key = getUpcomingDisabledKey(userId);
+    if (disabled) {
+      localStorage.setItem(key, 'true');
+    } else {
+      localStorage.removeItem(key);
     }
   };
 
@@ -254,7 +372,6 @@ export const CommonLayout: React.FC = () => {
     if (location.pathname === '/dashboard') return ['dashboard'];
     if (location.pathname === '/analytics') return ['analytics'];
     if (location.pathname === '/settings') return ['settings'];
-    if (location.pathname === '/create-schedule') return ['create-schedule'];
     if (location.pathname === '/users') return ['users'];
     if (location.pathname === '/groups') return ['groups'];
     return [];
@@ -269,7 +386,6 @@ export const CommonLayout: React.FC = () => {
     ];
     if (user && user.role === 'admin') {
       items.push(
-        { key: 'create-schedule', icon: <PlusCircleOutlined />, label: t('nav.createSchedule'), onClick: () => navigate('/create-schedule') },
         { key: 'users', icon: <UserOutlined />, label: t('nav.userManagement'), onClick: () => navigate('/users') }
       );
     }
@@ -302,8 +418,16 @@ export const CommonLayout: React.FC = () => {
         onLoadNotifications={loadNotifications}
         onMarkRead={handleMarkRead} onMarkAllRead={handleMarkAllRead}
         onDeleteNotif={handleDeleteNotif} onNotificationClick={handleNotificationClick}
-        pushPermission={pushPermission} onTogglePush={handleTogglePushNotifications}
-        onPomodoroOpen={() => setPomodoroOpen(true)} onLogout={handleLogout}
+        pushPermission={pushPermission} pushSubscribed={pushSubscribed} onTogglePush={handleTogglePushNotifications}
+        onPomodoroOpen={() => openPomodoro()}
+        pomodoroStatus={{
+          isActive: pomodoroActive,
+          isRunning: pomodoroRunning,
+          timeLeft: pomodoroTimeLeft,
+          mode: pomodoroMode,
+          title: pomodoroTitle,
+        }}
+        onLogout={handleLogout}
         onNavigateHome={() => navigate('/dashboard')}
       />
 
@@ -339,11 +463,13 @@ export const CommonLayout: React.FC = () => {
 
       {isMobile && <MobileBottomNav isAdmin={user?.role === 'admin'} theme={theme} />}
 
-      <PomodoroModal open={pomodoroOpen} onClose={() => setPomodoroOpen(false)} />
+      <PomodoroModal />
 
       <UpcomingEventsModal
         visible={isUpcomingModalVisible} events={upcomingEvents}
         onClose={() => setIsUpcomingModalVisible(false)}
+        dontAutoShow={dontAutoShowUpcoming}
+        onToggleDontAutoShow={handleToggleDontAutoShowUpcoming}
         onSelectEvent={(evt) => {
           if (location.pathname !== '/dashboard') {
             navigate('/dashboard', { state: { scheduleId: evt._id } });
@@ -353,3 +479,9 @@ export const CommonLayout: React.FC = () => {
     </Layout>
   );
 };
+
+export const CommonLayout: React.FC = () => (
+  <PomodoroProvider>
+    <CommonLayoutContent />
+  </PomodoroProvider>
+);

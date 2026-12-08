@@ -22,7 +22,7 @@ import {
   TagsOutlined,
   MoreOutlined,
 } from '@ant-design/icons';
-import { PomodoroModal } from './PomodoroModal';
+import { usePomodoro } from '../context/PomodoroContext';
 import { TimelineView } from './TimelineView';
 import { TagFilterBar } from './TagFilterBar';
 import { IcsImportModal } from './IcsImportModal';
@@ -56,7 +56,7 @@ interface ScheduleCalendarProps {
   onCreate: (data: CreateScheduleInput & { force?: boolean }) => Promise<void>;
   onUpdate: (id: string, data: Partial<CreateScheduleInput> & { force?: boolean; recurrenceEditMode?: 'all' | 'current' | 'future'; instanceDate?: string }) => Promise<void>;
   onDelete: (id: string, deleteMode?: 'all' | 'current' | 'future') => Promise<void>;
-  onPatchTime?: (id: string, startTime: string, endTime: string, recurrenceEditMode?: 'all' | 'current' | 'future', isAllDay?: boolean) => Promise<ScheduleEvent | void>;
+  onPatchTime?: (id: string, startTime: string, endTime: string, recurrenceEditMode?: 'all' | 'current' | 'future', isAllDay?: boolean, instanceDate?: string) => Promise<ScheduleEvent | void>;
   onFilterChange: (filters: {
     keyword?: string;
     categories?: string[];
@@ -99,6 +99,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
   const { fullCalendarLocale, fullCalendarLocales } = useAppLocale();
   const { token } = theme.useToken();
   const isMobile = useIsMobile();
+  const { openPomodoro } = usePomodoro();
   const calendarRef = useRef<FullCalendar>(null);
   const searchInputRef = useRef<any>(null);
 
@@ -108,8 +109,6 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
   const [selectedEvent, setSelectedEvent] = useState<ScheduleEvent | null>(null);
   // Time range pre-filled into the create form (from a clicked day / dragged slot)
   const [createInitialRange, setCreateInitialRange] = useState<CreateInitialRange | null>(null);
-  const [isPomodoroOpen, setIsPomodoroOpen] = useState(false);
-  const [pomodoroInitialEvent, setPomodoroInitialEvent] = useState<{ id?: string; title: string; category?: string } | undefined>(undefined);
   const [isQuickAddModalVisible, setIsQuickAddModalVisible] = useState(false);
   const [isHelpModalVisible, setIsHelpModalVisible] = useState(false);
   const [isCategoryModalVisible, setIsCategoryModalVisible] = useState(false);
@@ -132,6 +131,8 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
   const [tagsList, setTagsList] = useState<TagItem[]>([]);
   const [usersList, setUsersList] = useState<{ _id: string; username: string }[]>([]);
   const [currentRange, setCurrentRange] = useState<{ start: string; end: string } | null>(null);
+  const currentRangeRef = useRef<{ start: string; end: string } | null>(null);
+  currentRangeRef.current = currentRange;
 
   // Load users for admin filter
   useEffect(() => {
@@ -597,22 +598,52 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
     selectInfo.view.calendar.unselect();
   };
 
+  const applyVisibleRange = useCallback(
+    (startIso: string, endIso: string, deferFilterUpdate = false) => {
+      const prev = currentRangeRef.current;
+      if (!prev || prev.start !== startIso || prev.end !== endIso) {
+        const range = { start: startIso, end: endIso };
+        currentRangeRef.current = range;
+        setCurrentRange(range);
+        if (deferFilterUpdate) {
+          setTimeout(() => {
+            onFilterChange({ startTime: range.start, endTime: range.end });
+          }, 0);
+        } else {
+          onFilterChange({ startTime: range.start, endTime: range.end });
+        }
+      }
+    },
+    [onFilterChange]
+  );
+
   const handleDatesSet = (dateInfo: any) => {
-    const startIso = dateInfo.start.toISOString();
-    const endIso = dateInfo.end.toISOString();
-    if (!currentRange || currentRange.start !== startIso || currentRange.end !== endIso) {
-      const range = { start: startIso, end: endIso };
-      setCurrentRange(range);
-      setTimeout(() => {
-        onFilterChange({ startTime: range.start, endTime: range.end });
-      }, 0);
-    }
+    applyVisibleRange(dateInfo.start.toISOString(), dateInfo.end.toISOString(), true);
   };
 
-  const savePatch = async (id: string, range: StoredRange, mode?: 'all' | 'current' | 'future') => {
+  const handleTimelineRangeChange = useCallback(
+    (startIso: string, endIso: string) => {
+      applyVisibleRange(startIso, endIso, false);
+    },
+    [applyVisibleRange]
+  );
+
+  const savePatch = async (id: string, range: StoredRange, mode?: 'all' | 'current' | 'future', instanceDate?: string) => {
     const { startTime, endTime, isAllDay } = range;
-    if (onPatchTime) return (await onPatchTime(id, startTime, endTime, mode, isAllDay)) || undefined;
-    return patchScheduleTime(id, { startTime, endTime, isAllDay, recurrenceEditMode: mode });
+    if (onPatchTime) {
+      return (
+        (instanceDate !== undefined
+          ? await onPatchTime(id, startTime, endTime, mode, isAllDay, instanceDate)
+          : await onPatchTime(id, startTime, endTime, mode, isAllDay)) || undefined
+      );
+    }
+    return patchScheduleTime(id, {
+      startTime,
+      endTime,
+      isAllDay,
+      recurrenceEditMode: mode,
+      ...(instanceDate !== undefined ? { instanceDate } : {}),
+    });
   };
 
   const handleEventChange = async (changeInfo: any) => {
@@ -640,9 +671,12 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
     const next = toStoredRange(event);
     const prev = oldEvent ? toStoredRange(oldEvent) : null;
     const startIso = next.startTime;
+    const virtualTs = eventId.includes('_') ? Number(eventId.split('_')[1]) : NaN;
+    const occurrenceIso = !isNaN(virtualTs) ? new Date(virtualTs).toISOString() : prev?.startTime;
+    const instanceDate = mode && eventId.includes('_') ? occurrenceIso : undefined;
 
     try {
-      const saved = await savePatch(eventId, next, mode);
+      const saved = await savePatch(eventId, next, mode, instanceDate);
 
       // Undo must target what the move produced, never replay the virtual id (that would add
       // another exception and duplicate the occurrence):
@@ -657,7 +691,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
           undo = () => savePatch(saved._id, prev);
         } else if (mode === 'all') {
           const seriesId = eventId.split('_')[0];
-          undo = () => savePatch(`${seriesId}_${new Date(startIso).getTime()}`, prev, 'all');
+          undo = () => savePatch(`${seriesId}_${new Date(startIso).getTime()}`, prev, 'all', startIso);
         }
       }
 
@@ -697,7 +731,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
     { key: 'quick', icon: <PlusOutlined />, label: t('calendar.quickAdd'), onClick: handleOpenQuickAddModal },
     { key: 'import', icon: <UploadOutlined />, label: t('calendar.importIcs'), onClick: () => setIsImportModalVisible(true) },
     { key: 'export', icon: <DownloadOutlined />, label: t('calendar.exportData'), onClick: () => setIsExportModalVisible(true) },
-    ...(isAdmin ? [{ key: 'categories', icon: <TagsOutlined />, label: t('calendar.manageCategories'), onClick: () => setIsCategoryModalVisible(true) }] : []),
+    { key: 'categories', icon: <TagsOutlined />, label: t('calendar.manageCategories'), onClick: () => setIsCategoryModalVisible(true) },
     { key: 'timeline', icon: <BarChartOutlined />, label: t('calendar.timeline'), onClick: () => setShowTimeline((v) => !v), active: showTimeline },
     { key: 'share', icon: <ShareAltOutlined />, label: t('share.shareButton', 'Chia sẻ'), onClick: () => setShowShareModal(true) },
     { key: 'templates', icon: <AppstoreOutlined />, label: t('template.button', 'Templates'), onClick: () => setShowTemplateModal(true) },
@@ -719,6 +753,11 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
     .fc .fc-day-today { background-color: var(--app-primary-bg) !important; }
     .fc .fc-list-day-cushion, .fc .fc-col-header-cell { background: var(--app-fill-alter) !important; }
     .fc .fc-scrollgrid, .fc td, .fc th { border-color: var(--app-border-secondary) !important; }
+    @media (max-width: 767px) {
+      .fc .fc-toolbar { flex-wrap: wrap !important; gap: 8px !important; margin-bottom: 12px !important; }
+      .fc .fc-toolbar-title { font-size: 1rem !important; }
+      .fc .fc-button { padding: 4px 8px !important; font-size: 12px !important; }
+    }
   `;
 
   // Tag filter bar handlers
@@ -811,16 +850,19 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
 
       {/* Calendar / Timeline */}
       {showTimeline ? (
-        <TimelineView
-          schedules={schedules}
-          onEventClick={(evt) => {
-            setSelectedEvent(evt);
-            setModalMode('view');
-            setIsModalVisible(true);
-          }}
-        />
+        <Spin spinning={loading} tip={t('common.loading')}>
+          <TimelineView
+            schedules={schedules}
+            onRangeChange={handleTimelineRangeChange}
+            onEventClick={(evt) => {
+              setSelectedEvent(evt);
+              setModalMode('view');
+              setIsModalVisible(true);
+            }}
+          />
+        </Spin>
       ) : (
-      <div style={{ background: 'var(--app-bg-container)', padding: '16px', borderRadius: '12px', border: '1px solid var(--app-border-secondary)', position: 'relative', minHeight: '650px' }}>
+      <div style={{ background: 'var(--app-bg-container)', padding: isMobile ? '10px' : '16px', borderRadius: '12px', border: '1px solid var(--app-border-secondary)', position: 'relative', minHeight: '650px' }}>
         <Spin spinning={loading} tip={t('common.loading')}>
           <FullCalendar
             ref={calendarRef}
@@ -888,6 +930,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
         onClose={() => setIsCategoryModalVisible(false)}
         categories={categoriesList}
         onCategoryChange={loadCategories}
+        isAdmin={isAdmin}
       />
 
       {modalMode === 'view' ? (
@@ -898,10 +941,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
           onEdit={handleEditInitiate}
           onDelete={handleDeleteInitiate}
           onToggleStatus={handleToggleStatus}
-          onStartPomodoro={(ev) => {
-            setPomodoroInitialEvent(ev);
-            setIsPomodoroOpen(true);
-          }}
+          onStartPomodoro={(ev) => openPomodoro(ev)}
           categoriesList={categoriesList}
           isAdmin={isAdmin || canEditGroupEvents}
         />
@@ -916,6 +956,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
           onSubmit={handleFormSubmit}
           recurrenceEditMode={recurrenceEditMode}
           instanceDate={selectedEvent?.startTime}
+          onManageCategories={!readOnly ? () => setIsCategoryModalVisible(true) : undefined}
           initialRange={createInitialRange}
           groupOptions={groupOptions}
           defaultGroupId={defaultGroupId}
@@ -931,12 +972,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
       <ShortcutsHelpModal
         visible={isHelpModalVisible}
         onClose={() => setIsHelpModalVisible(false)}
-      />
-
-      <PomodoroModal
-        open={isPomodoroOpen}
-        onClose={() => setIsPomodoroOpen(false)}
-        initialEvent={pomodoroInitialEvent}
+        isAdmin={isAdmin}
       />
 
       <IcsImportModal

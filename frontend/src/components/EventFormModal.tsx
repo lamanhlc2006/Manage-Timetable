@@ -526,7 +526,16 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
                   </Form.Item>
 
                   {(type === 'weekly' || type === 'custom') && (
-                    <Form.Item name="recurrenceDaysOfWeek" label={t('calendar.recurrenceDaysOfWeekLabel')} style={{ marginBottom: '12px' }}>
+                    <Form.Item
+                      name="recurrenceDaysOfWeek"
+                      label={t('calendar.recurrenceDaysOfWeekLabel')}
+                      rules={
+                        type === 'custom'
+                          ? [{ required: true, message: t('calendar.selectDaysRequired') }]
+                          : undefined
+                      }
+                      style={{ marginBottom: '12px' }}
+                    >
                       <Select mode="multiple" placeholder={t('calendar.selectDaysPlaceholder')} style={{ width: '100%' }}>
                         <Option value={1}>{t('calendar.dayMon')}</Option>
                         <Option value={2}>{t('calendar.dayTue')}</Option>

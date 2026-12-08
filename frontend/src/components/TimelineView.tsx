@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Segmented, Typography, Tooltip, Empty, DatePicker } from 'antd';
 import { ZoomInOutlined, ZoomOutOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
@@ -10,50 +10,57 @@ const { Text } = Typography;
 
 type ZoomLevel = 'hour' | 'day' | 'week';
 
-interface TimelineViewProps {
+export interface TimelineViewProps {
   schedules: ScheduleEvent[];
   onEventClick?: (event: ScheduleEvent) => void;
+  onRangeChange?: (startTime: string, endTime: string) => void;
 }
 
-// Columns config per zoom level
-const ZOOM_CONFIG: Record<ZoomLevel, { columns: number; labelFn: (i: number, base: Dayjs, locale: string) => string; unitMs: number }> = {
-  hour: {
-    columns: 24,
-    labelFn: (i) => `${String(i).padStart(2, '0')}:00`,
-    unitMs: 3600 * 1000,
-  },
-  day: {
-    columns: 7,
-    labelFn: (i, base, locale) => base.add(i, 'day').locale(locale).format('dd DD/MM'),
-    unitMs: 24 * 3600 * 1000,
-  },
-  week: {
-    columns: 4,
-    labelFn: (i, base, locale) => `${base.add(i, 'week').locale(locale).format('DD/MM')}`,
-    unitMs: 7 * 24 * 3600 * 1000,
-  },
+const ZOOM_LABELS: Record<ZoomLevel, (i: number, base: Dayjs, locale: string) => string> = {
+  hour: (i) => `${String(i).padStart(2, '0')}:00`,
+  day: (i, base, locale) => base.add(i, 'day').locale(locale).format('dd DD/MM'),
+  week: (i, base, locale) => base.add(i, 'week').locale(locale).format('DD/MM'),
 };
 
 const COLORS_FALLBACK = ['#1890ff', '#52c41a', '#faad14', '#f5222d', '#722ed1', '#13c2c2', '#eb2f96'];
 
-export const TimelineView: React.FC<TimelineViewProps> = ({ schedules, onEventClick }) => {
+export const TimelineView: React.FC<TimelineViewProps> = ({ schedules, onEventClick, onRangeChange }) => {
   const { t } = useTranslation();
   const { dayjsLocale } = useAppLocale();
   const [zoom, setZoom] = useState<ZoomLevel>('hour');
   const [baseDate, setBaseDate] = useState<Dayjs>(dayjs().startOf('day'));
+  const lastReportedRangeRef = useRef<string>('');
 
-  const config = ZOOM_CONFIG[zoom];
+  const columns = useMemo(() => {
+    if (zoom === 'hour') return 24;
+    if (zoom === 'day') return 7;
+    // Cover the entire selected month instead of truncating after 4 weeks (28 days)
+    return Math.ceil(baseDate.daysInMonth() / 7);
+  }, [zoom, baseDate]);
 
   // Compute window start/end
   const windowStart = useMemo(() => {
     if (zoom === 'hour') return baseDate.startOf('day');
-    if (zoom === 'day') return baseDate.startOf('week');
+    if (zoom === 'day') return baseDate.locale(dayjsLocale).startOf('week');
     return baseDate.startOf('month');
-  }, [zoom, baseDate]);
+  }, [zoom, baseDate, dayjsLocale]);
 
   const windowEnd = useMemo(() => {
-    return dayjs(windowStart.valueOf() + config.columns * config.unitMs);
-  }, [windowStart, config]);
+    if (zoom === 'hour') return windowStart.add(columns, 'hour');
+    if (zoom === 'day') return windowStart.add(columns, 'day');
+    return windowStart.add(columns, 'week');
+  }, [zoom, windowStart, columns]);
+
+  // Fetch schedules for the visible timeline range whenever date, zoom, or week start changes (CAL-13)
+  useEffect(() => {
+    if (!onRangeChange) return;
+    const startIso = windowStart.toISOString();
+    const endIso = windowEnd.toISOString();
+    const rangeKey = `${startIso}|${endIso}`;
+    if (lastReportedRangeRef.current === rangeKey) return;
+    lastReportedRangeRef.current = rangeKey;
+    onRangeChange(startIso, endIso);
+  }, [onRangeChange, windowStart, windowEnd]);
 
   // Filter events that overlap this window
   const filtered = useMemo(() => {
@@ -78,7 +85,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ schedules, onEventCl
   }, [filtered, t]);
 
   const categories = Array.from(grouped.keys());
-  const totalWidth = config.columns * 120; // each column is 120px
+  const totalWidth = columns * 120; // each column is 120px
 
   const getBarStyle = (evt: ScheduleEvent, catIndex: number) => {
     const ws = windowStart.valueOf();
@@ -148,7 +155,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ schedules, onEventCl
             <div style={{ width: '140px', flexShrink: 0, padding: '6px 8px', fontWeight: 600, fontSize: 12, color: 'var(--app-text-tertiary)' }}>
               {t('calendar.categoryLabel', 'Danh mục')}
             </div>
-            {Array.from({ length: config.columns }, (_, i) => (
+            {Array.from({ length: columns }, (_, i) => (
               <div
                 key={i}
                 style={{
@@ -162,7 +169,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ schedules, onEventCl
                   fontWeight: 500,
                 }}
               >
-                {config.labelFn(i, windowStart, dayjsLocale)}
+                {ZOOM_LABELS[zoom](i, windowStart, dayjsLocale)}
               </div>
             ))}
           </div>
@@ -221,7 +228,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ schedules, onEventCl
                   }}
                 >
                   {/* Grid lines */}
-                  {Array.from({ length: config.columns }, (_, i) => (
+                  {Array.from({ length: columns }, (_, i) => (
                     <div
                       key={i}
                       style={{

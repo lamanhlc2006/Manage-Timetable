@@ -5,6 +5,7 @@
 jest.mock('../src/models/Schedule', () => ({
   Schedule: {
     findById: jest.fn(),
+    find: jest.fn(),
     create: jest.fn(),
     updateMany: jest.fn(),
     findByIdAndDelete: jest.fn(),
@@ -15,7 +16,14 @@ jest.mock('../src/models/User', () => ({
   User: { findById: jest.fn() },
 }));
 jest.mock('../src/models/Notification', () => ({
-  Notification: { create: jest.fn(), insertMany: jest.fn() },
+  Notification: { create: jest.fn(), insertMany: jest.fn(), deleteMany: jest.fn() },
+}));
+jest.mock('../src/models/FocusSession', () => ({
+  __esModule: true,
+  default: { updateMany: jest.fn() },
+}));
+jest.mock('../src/models/ReminderLog', () => ({
+  ReminderLog: { deleteMany: jest.fn() },
 }));
 jest.mock('../src/services/googleCalendarService', () => ({
   queueGoogleDeletes: jest.fn().mockResolvedValue(undefined),
@@ -35,6 +43,9 @@ import express from 'express';
 import request from 'supertest';
 import { Schedule } from '../src/models/Schedule';
 import { User } from '../src/models/User';
+import { Notification } from '../src/models/Notification';
+import FocusSession from '../src/models/FocusSession';
+import { ReminderLog } from '../src/models/ReminderLog';
 import { checkScheduleConflicts, expandRecurringEvents } from '../src/config/recurrenceHelper';
 import { updateSchedule, deleteSchedule } from '../src/controllers/scheduleController';
 import {
@@ -79,9 +90,13 @@ const setupMocks = (master: any) => {
     return p;
   });
   (Schedule.create as jest.Mock).mockImplementation(async (data: any) => ({ _id: 'new1', ...data }));
+  (Schedule.find as jest.Mock).mockReturnValue({ select: () => ({ lean: () => Promise.resolve([]) }) });
   (Schedule.updateMany as jest.Mock).mockResolvedValue({});
   (Schedule.findByIdAndDelete as jest.Mock).mockResolvedValue(master);
   (Schedule.deleteMany as jest.Mock).mockResolvedValue({});
+  (Notification.deleteMany as jest.Mock).mockResolvedValue({});
+  (FocusSession.updateMany as jest.Mock).mockResolvedValue({});
+  (ReminderLog.deleteMany as jest.Mock).mockResolvedValue({});
   (User.findById as jest.Mock).mockReturnValue({ select: () => Promise.resolve({ bufferMinutes: 0 }) });
   (checkScheduleConflicts as jest.Mock).mockResolvedValue([]);
 };

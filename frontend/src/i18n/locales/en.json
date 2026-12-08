@@ -30,7 +30,6 @@
     "analytics": "Analytics & Reports",
     "settings": "Settings",
     "groups": "Groups",
-    "createSchedule": "Create Schedule",
     "userManagement": "User Management",
     "logout": "Logout",
     "logoutConfirm": "Are you sure you want to log out?",
@@ -126,6 +125,7 @@
     "repeatUnitInterval": "Every {{count}} interval(s)",
     "recurrenceDaysOfWeekLabel": "Repeat on days",
     "selectDaysPlaceholder": "Select days of week",
+    "selectDaysRequired": "Please select at least one day of the week!",
     "dayMon": "Monday",
     "dayTue": "Tuesday",
     "dayWed": "Wednesday",
@@ -315,7 +315,10 @@
     "startBreak": "Start Break ({{minutes}} min)",
     "continueFocus": "Continue Focus Now",
     "resetTooltip": "Reset Timer",
-    "skipTooltip": "Skip Session"
+    "skipTooltip": "Skip Session",
+    "timerAlreadyRunning": "A Pomodoro timer is already running. Opened the active timer.",
+    "miniTimerTooltip": "{{title}} — Click to open Pomodoro",
+    "pausedShort": "Paused"
   },
   "analytics": {
     "title": "Analytics & Time Statistics",
@@ -493,7 +496,8 @@
     "title": "Upcoming Events in Next 24 Hours",
     "subtitle": "Here are your events scheduled for the next 24 hours:",
     "empty": "No upcoming events in the next 24 hours",
-    "understandBtn": "Got it"
+    "understandBtn": "Got it",
+    "dontShowLabel": "Don't show automatically again"
   },
   "group": {
     "create": "Create group",
@@ -647,19 +651,6 @@
     "defaultCategory": "Imported from .ics",
     "defaultEventTitle": "Imported event",
     "offlineImported": "Imported {{count}} events to your schedule (Offline)"
-  },
-  "createSchedule": {
-    "noPermission": "You don't have permission to access this page.",
-    "createError": "An error occurred while creating the schedule, please try again.",
-    "deprecatedTitle": "⚠️ This page has been replaced",
-    "deprecatedDescPrefix": "You can create events faster directly on the Dashboard by clicking the calendar or pressing Quick Add.",
-    "goToDashboard": "Go to Dashboard →",
-    "colorRequired": "Please select a color!",
-    "colorStudy": "Green (Study)",
-    "colorMeeting": "Orange (Meeting)",
-    "colorImportant": "Red (Important)",
-    "colorPersonal": "Purple (Personal)",
-    "colorProject": "Cyan (Project)"
   },
   "errorBoundary": {
     "title": "Something went wrong",
