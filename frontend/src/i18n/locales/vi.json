@@ -30,7 +30,6 @@
     "analytics": "Thống kê báo cáo",
     "settings": "Cài đặt",
     "groups": "Nhóm cộng tác",
-    "createSchedule": "Tạo lịch trình",
     "userManagement": "Quản lý người dùng",
     "logout": "Đăng xuất",
     "logoutConfirm": "Bạn có chắc chắn muốn đăng xuất không?",
@@ -315,7 +314,10 @@
     "startBreak": "Bắt đầu nghỉ ({{minutes}} phút)",
     "continueFocus": "Tập trung tiếp ngay",
     "resetTooltip": "Đặt lại timer",
-    "skipTooltip": "Bỏ qua phiên này"
+    "skipTooltip": "Bỏ qua phiên này",
+    "timerAlreadyRunning": "Bộ đếm Pomodoro đang chạy. Đã mở bộ đếm hiện tại.",
+    "miniTimerTooltip": "{{title}} — Nhấn để mở Pomodoro",
+    "pausedShort": "Tạm dừng"
   },
   "analytics": {
     "title": "Phân Tích & Thống Kê Thời Gian",
@@ -647,19 +649,6 @@
     "defaultCategory": "Nhập từ .ics",
     "defaultEventTitle": "Sự kiện nhập",
     "offlineImported": "Đã nhập thành công {{count}} sự kiện vào lịch trình (Offline)"
-  },
-  "createSchedule": {
-    "noPermission": "Bạn không có quyền truy cập trang này.",
-    "createError": "Đã xảy ra lỗi khi tạo lịch trình, vui lòng thử lại.",
-    "deprecatedTitle": "⚠️ Trang này đã được thay thế",
-    "deprecatedDescPrefix": "Bạn có thể tạo lịch trình nhanh hơn trực tiếp trên Dashboard bằng cách click vào lịch hoặc nhấn nút Quick Add.",
-    "goToDashboard": "Đi tới Dashboard →",
-    "colorRequired": "Vui lòng chọn màu sắc!",
-    "colorStudy": "Green (Học tập)",
-    "colorMeeting": "Orange (Họp hành)",
-    "colorImportant": "Red (Quan trọng)",
-    "colorPersonal": "Purple (Cá nhân)",
-    "colorProject": "Cyan (Dự án)"
   },
   "errorBoundary": {
     "title": "Đã xảy ra lỗi",

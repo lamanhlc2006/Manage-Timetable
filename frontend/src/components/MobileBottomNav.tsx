@@ -19,8 +19,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ isAdmin, theme
   const navigate = useNavigate();
   const location = useLocation();
 
-  // UI-02: Groups (and Users for admins) were unreachable on mobile. The legacy
-  // create-schedule page is left out — events are created from the calendar.
+  // UI-02: Groups (and Users for admins) tabs for mobile navigation.
   const iconStyle = { fontSize: '19px', marginBottom: '2px' };
   const tabs = [
     { key: '/dashboard', icon: <CalendarOutlined style={iconStyle} />, label: t('nav.timetable') },

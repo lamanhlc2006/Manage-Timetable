@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Modal,
   Button,
@@ -13,7 +13,6 @@ import {
   Tooltip,
   Result,
   Divider,
-  message,
 } from 'antd';
 import {
   PlayCircleFilled,
@@ -30,63 +29,45 @@ import {
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
-import { logFocusSession } from '../services/focusService';
-import { playChimeSound } from '../utils/soundHelper';
-import { triggerConfetti } from '../utils/confetti';
 import { fetchSchedules, ScheduleEvent } from '../services/scheduleService';
-import { DEFAULT_CATEGORY } from '../constants';
+import { formatPomodoroTime, usePomodoro } from '../context/PomodoroContext';
 
 const { Text } = Typography;
 
-export interface PomodoroModalProps {
-  open: boolean;
-  onClose: () => void;
-  initialEvent?: {
-    id?: string;
-    title: string;
-    category?: string;
-  };
-  onSessionComplete?: () => void;
-}
-
-export const PomodoroModal: React.FC<PomodoroModalProps> = ({
-  open,
-  onClose,
-  initialEvent,
-  onSessionComplete,
-}) => {
+export const PomodoroModal: React.FC = () => {
   const { t } = useTranslation();
-  // Config state (in minutes)
-  const [focusDuration, setFocusDuration] = useState<number>(25);
-  const [shortBreakDuration] = useState<number>(5);
-  const [longBreakDuration] = useState<number>(15);
-
-  // Mode state
-  const [mode, setMode] = useState<'focus' | 'shortBreak' | 'longBreak'>('focus');
-  const [sessionCount, setSessionCount] = useState<number>(0); // completed focus sessions in current cycle (0..4)
-
-  // Timer state (in seconds)
-  const [timeLeft, setTimeLeft] = useState<number>(25 * 60);
-  const [isRunning, setIsRunning] = useState<boolean>(false);
-
-  // Link event state
-  const [selectedEventId, setSelectedEventId] = useState<string | undefined>(initialEvent?.id);
-  const [customTitle, setCustomTitle] = useState<string>(initialEvent?.title || t('pomodoro.defaultTask'));
-  const [category, setCategory] = useState<string>(initialEvent?.category || DEFAULT_CATEGORY);
-
-  // Audio & Notification toggles
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
-  const [notifyEnabled, setNotifyEnabled] = useState<boolean>(true);
+  const {
+    open,
+    closePomodoro,
+    focusDuration,
+    shortBreakDuration,
+    longBreakDuration,
+    mode,
+    sessionCount,
+    timeLeft,
+    currentTotalSeconds,
+    isRunning,
+    selectedEventId,
+    customTitle,
+    category,
+    soundEnabled,
+    notifyEnabled,
+    showCelebration,
+    completedMinutes,
+    startPause,
+    reset,
+    skip,
+    selectMode,
+    setFocusDuration,
+    selectScheduleEvent,
+    setCustomTitle,
+    setSoundEnabled,
+    setNotifyEnabled,
+    dismissCelebration,
+  } = usePomodoro();
 
   // Schedules for dropdown selector
   const [schedules, setSchedules] = useState<ScheduleEvent[]>([]);
-  const [showCelebration, setShowCelebration] = useState<boolean>(false);
-  const [completedMinutes, setCompletedMinutes] = useState<number>(25);
-
-  const timerRef = useRef<any>(null);
-  /** Timestamp (ms) the running countdown reaches 0; null while paused */
-  const endsAtRef = useRef<number | null>(null);
-  const completingRef = useRef(false);
 
   // Today's events to link the session to (POM-05: an explicit range, not the server default)
   useEffect(() => {
@@ -97,168 +78,17 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
     }
   }, [open]);
 
-  // Handle pre-filled initial event prop change
-  useEffect(() => {
-    if (initialEvent) {
-      setSelectedEventId(initialEvent.id);
-      setCustomTitle(initialEvent.title);
-      if (initialEvent.category) setCategory(initialEvent.category);
-    }
-  }, [initialEvent]);
-
-  // Current total mode duration in seconds
-  const currentTotalSeconds =
-    mode === 'focus'
-      ? focusDuration * 60
-      : mode === 'shortBreak'
-      ? shortBreakDuration * 60
-      : longBreakDuration * 60;
-
-  // Update timer whenever duration config or mode changes (if timer is stopped)
-  useEffect(() => {
-    if (!isRunning) {
-      setTimeLeft(currentTotalSeconds);
-    }
-  }, [mode, focusDuration, shortBreakDuration, longBreakDuration]);
-
-  // POM-02: the countdown is computed from a fixed end time, so a background tab
-  // (where intervals are throttled) doesn't make the timer run slow. The interval only
-  // depends on running/paused — typing the task title no longer restarts it.
-  useEffect(() => {
-    if (!isRunning) {
-      endsAtRef.current = null;
-      return;
-    }
-    if (endsAtRef.current === null) endsAtRef.current = Date.now() + timeLeft * 1000;
-    const tick = () => {
-      const remaining = Math.max(0, Math.ceil((endsAtRef.current! - Date.now()) / 1000));
-      setTimeLeft(remaining);
-    };
-    tick();
-    timerRef.current = setInterval(tick, 250);
-    return () => clearInterval(timerRef.current);
-    // timeLeft is only read to set the end time when starting
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isRunning]);
-
-  // POM-01: completion is a side effect of reaching 0, run once here — not inside a
-  // setState updater (StrictMode calls updaters twice → the session was logged twice)
-  useEffect(() => {
-    if (isRunning && timeLeft === 0 && !completingRef.current) {
-      completingRef.current = true;
-      handleTimerComplete().finally(() => {
-        completingRef.current = false;
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isRunning, timeLeft]);
-
-  // Timer complete logic
-  const handleTimerComplete = async () => {
-    setIsRunning(false);
-
-    if (mode === 'focus') {
-      const minutesDone = focusDuration;
-      setCompletedMinutes(minutesDone);
-      const newCount = sessionCount + 1;
-      setSessionCount(newCount);
-
-      // Play Sound
-      if (soundEnabled) {
-        playChimeSound('focusComplete');
-      }
-
-      // Trigger Confetti
-      triggerConfetti(3500);
-
-      // Browser Push Notification
-      if (notifyEnabled && 'Notification' in window && Notification.permission === 'granted') {
-        new Notification(t('pomodoro.focusCompleteTitle'), {
-          body: t('pomodoro.focusCompleteBody', { minutes: minutesDone, title: customTitle }),
-          icon: '/favicon.svg',
-        });
-      }
-
-      // Log session to backend DB
-      try {
-        await logFocusSession({
-          scheduleId: selectedEventId,
-          title: customTitle,
-          category,
-          durationMinutes: minutesDone,
-          sessionType: 'focus',
-        });
-        message.success(t('pomodoro.savedToStats'));
-        if (onSessionComplete) onSessionComplete();
-      } catch (err) {
-        console.error('Failed to log focus session:', err);
-      }
-
-      setShowCelebration(true);
-
-      // Transition to break
-      if (newCount % 4 === 0) {
-        setMode('longBreak');
-      } else {
-        setMode('shortBreak');
-      }
-    } else {
-      // Break complete
-      if (soundEnabled) {
-        playChimeSound('breakComplete');
-      }
-
-      if (notifyEnabled && 'Notification' in window && Notification.permission === 'granted') {
-        new Notification(t('pomodoro.breakCompleteTitle'), {
-          body: t('pomodoro.breakCompleteBody'),
-          icon: '/favicon.svg',
-        });
-      }
-
-      message.info(t('pomodoro.breakCompleteMsg'));
-      setMode('focus');
-    }
-  };
-
-  const handleStartPause = () => {
-    setIsRunning(!isRunning);
-  };
-
-  const handleReset = () => {
-    setIsRunning(false);
-    setTimeLeft(currentTotalSeconds);
-  };
-
-  const handleSkip = () => {
-    setIsRunning(false);
-    if (mode === 'focus') {
-      setMode('shortBreak');
-    } else {
-      setMode('focus');
-    }
-  };
-
-  const formatTime = (secs: number) => {
-    const m = Math.floor(secs / 60);
-    const s = secs % 60;
-    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-  };
-
   const percent = Math.round(((currentTotalSeconds - timeLeft) / currentTotalSeconds) * 100);
 
-  const handleSelectSchedule = (val: string) => {
-    setSelectedEventId(val);
-    const found = schedules.find((s) => s._id === val);
-    if (found) {
-      setCustomTitle(found.title);
-      if (found.category) setCategory(found.category);
-    }
+  const handleSelectSchedule = (val: string | undefined) => {
+    const found = val ? schedules.find((s) => s._id === val) : undefined;
+    selectScheduleEvent(val, found ? { title: found.title, category: found.category } : undefined);
   };
 
   return (
     <Modal
       open={open}
-      onCancel={onClose}
+      onCancel={closePomodoro}
       footer={null}
       width={480}
       centered
@@ -277,7 +107,7 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
                 key="break"
                 size="large"
                 icon={<CoffeeOutlined />}
-                onClick={() => setShowCelebration(false)}
+                onClick={() => dismissCelebration(false)}
                 style={{ borderRadius: '8px', background: '#52c41a', borderColor: '#52c41a' }}
               >
                 {t('pomodoro.startBreak', { minutes: mode === 'longBreak' ? longBreakDuration : shortBreakDuration })}
@@ -285,10 +115,7 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
               <Button
                 key="continue"
                 size="large"
-                onClick={() => {
-                  setMode('focus');
-                  setShowCelebration(false);
-                }}
+                onClick={() => dismissCelebration(true)}
                 style={{ borderRadius: '8px' }}
               >
                 {t('pomodoro.continueFocus')}
@@ -300,16 +127,13 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
         <div style={{ padding: '8px 4px' }}>
           {/* Header Mode Badges */}
           <div style={{ textAlign: 'center', marginBottom: '16px' }}>
-            <Space size="middle">
+            <Space size="middle" wrap>
               <Button
                 type={mode === 'focus' ? 'primary' : 'default'}
                 danger={mode === 'focus'}
                 shape="round"
                 icon={<FireOutlined />}
-                onClick={() => {
-                  setIsRunning(false);
-                  setMode('focus');
-                }}
+                onClick={() => selectMode('focus')}
               >
                 {t('pomodoro.focus')} ({focusDuration}m)
               </Button>
@@ -318,10 +142,7 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
                 shape="round"
                 icon={<CoffeeOutlined />}
                 style={mode === 'shortBreak' ? { background: '#52c41a', borderColor: '#52c41a' } : {}}
-                onClick={() => {
-                  setIsRunning(false);
-                  setMode('shortBreak');
-                }}
+                onClick={() => selectMode('shortBreak')}
               >
                 {t('pomodoro.shortBreak')} ({shortBreakDuration}m)
               </Button>
@@ -330,10 +151,7 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
                 shape="round"
                 icon={<SmileOutlined />}
                 style={mode === 'longBreak' ? { background: '#722ed1', borderColor: '#722ed1' } : {}}
-                onClick={() => {
-                  setIsRunning(false);
-                  setMode('longBreak');
-                }}
+                onClick={() => selectMode('longBreak')}
               >
                 {t('pomodoro.longBreak')} ({longBreakDuration}m)
               </Button>
@@ -395,7 +213,7 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
                       color: mode === 'focus' ? '#ff4d4f' : '#52c41a',
                     }}
                   >
-                    {formatTime(timeLeft)}
+                    {formatPomodoroTime(timeLeft)}
                   </div>
                   <Text type="secondary" style={{ fontSize: '13px' }}>
                     {mode === 'focus'
@@ -420,7 +238,7 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
                   shape="circle"
                   size="large"
                   icon={<RedoOutlined />}
-                  onClick={handleReset}
+                  onClick={reset}
                 />
               </Tooltip>
 
@@ -428,6 +246,7 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
                 type="primary"
                 shape="circle"
                 danger={mode === 'focus'}
+                data-testid="pomodoro-start-pause"
                 style={{
                   width: '64px',
                   height: '64px',
@@ -446,7 +265,7 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
                     <PlayCircleFilled style={{ fontSize: '32px' }} />
                   )
                 }
-                onClick={handleStartPause}
+                onClick={startPause}
               />
 
               <Tooltip title={t('pomodoro.skipTooltip')}>
@@ -454,7 +273,7 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
                   shape="circle"
                   size="large"
                   icon={<StepForwardOutlined />}
-                  onClick={handleSkip}
+                  onClick={skip}
                 />
               </Tooltip>
             </Space>
@@ -526,12 +345,7 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
             <Select
               size="small"
               value={focusDuration}
-              onChange={(val) => {
-                setFocusDuration(val);
-                if (!isRunning && mode === 'focus') {
-                  setTimeLeft(val * 60);
-                }
-              }}
+              onChange={(val) => setFocusDuration(val)}
               style={{ width: 110 }}
               options={[
                 { value: 25, label: `25m ${t('pomodoro.focus')}` },

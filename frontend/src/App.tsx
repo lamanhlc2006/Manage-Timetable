@@ -14,7 +14,6 @@ import { ThemeCssVars } from './components/ThemeCssVars';
 
 // OPS-20: every page is its own chunk, so charts/export libs only load when used
 const Dashboard = React.lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.Dashboard })));
-const CreateSchedule = React.lazy(() => import('./pages/CreateSchedule').then((m) => ({ default: m.CreateSchedule })));
 const UserManagement = React.lazy(() => import('./pages/UserManagement').then((m) => ({ default: m.UserManagement })));
 const Analytics = React.lazy(() => import('./pages/Analytics').then((m) => ({ default: m.Analytics })));
 const Settings = React.lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
@@ -100,7 +99,6 @@ const AppContent: React.FC = () => {
             <Route path="dashboard" element={lazyPage(<Dashboard />)} />
             <Route path="analytics" element={lazyPage(<Analytics />)} />
             <Route path="settings" element={lazyPage(<Settings />)} />
-            <Route path="create-schedule" element={lazyPage(<CreateSchedule />)} />
             <Route path="groups" element={lazyPage(<GroupManagement />)} />
             <Route path="users" element={<AdminRoute>{lazyPage(<UserManagement />)}</AdminRoute>} />
           </Route>

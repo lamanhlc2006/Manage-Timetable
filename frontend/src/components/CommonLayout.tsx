@@ -3,7 +3,6 @@ import { Layout, notification as antdNotification, Button } from 'antd';
 import {
   CalendarOutlined,
   UserOutlined,
-  PlusCircleOutlined,
   BarChartOutlined,
   SettingOutlined,
   BellOutlined,
@@ -11,6 +10,7 @@ import {
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { PomodoroModal } from './PomodoroModal';
+import { PomodoroProvider, usePomodoro } from '../context/PomodoroContext';
 import { UpcomingEventsModal } from './UpcomingEventsModal';
 import { AppHeader } from './AppHeader';
 import { AppSidebar } from './AppSidebar';
@@ -34,10 +34,18 @@ import { useAppLocale } from '../utils/useAppLocale';
 
 const { Content } = Layout;
 
-export const CommonLayout: React.FC = () => {
+const CommonLayoutContent: React.FC = () => {
   const { t } = useTranslation();
   useAppLocale();
   const { theme, toggleTheme } = useTheme();
+  const {
+    openPomodoro,
+    isActive: pomodoroActive,
+    isRunning: pomodoroRunning,
+    timeLeft: pomodoroTimeLeft,
+    mode: pomodoroMode,
+    customTitle: pomodoroTitle,
+  } = usePomodoro();
   const [collapsed, setCollapsed] = useState(false);
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -46,7 +54,6 @@ export const CommonLayout: React.FC = () => {
   const location = useLocation();
 
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
-  const [pomodoroOpen, setPomodoroOpen] = useState<boolean>(false);
   const [pushPermission, setPushPermission] = useState<NotificationPermission>(
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'default'
   );
@@ -254,7 +261,6 @@ export const CommonLayout: React.FC = () => {
     if (location.pathname === '/dashboard') return ['dashboard'];
     if (location.pathname === '/analytics') return ['analytics'];
     if (location.pathname === '/settings') return ['settings'];
-    if (location.pathname === '/create-schedule') return ['create-schedule'];
     if (location.pathname === '/users') return ['users'];
     if (location.pathname === '/groups') return ['groups'];
     return [];
@@ -269,7 +275,6 @@ export const CommonLayout: React.FC = () => {
     ];
     if (user && user.role === 'admin') {
       items.push(
-        { key: 'create-schedule', icon: <PlusCircleOutlined />, label: t('nav.createSchedule'), onClick: () => navigate('/create-schedule') },
         { key: 'users', icon: <UserOutlined />, label: t('nav.userManagement'), onClick: () => navigate('/users') }
       );
     }
@@ -303,7 +308,15 @@ export const CommonLayout: React.FC = () => {
         onMarkRead={handleMarkRead} onMarkAllRead={handleMarkAllRead}
         onDeleteNotif={handleDeleteNotif} onNotificationClick={handleNotificationClick}
         pushPermission={pushPermission} onTogglePush={handleTogglePushNotifications}
-        onPomodoroOpen={() => setPomodoroOpen(true)} onLogout={handleLogout}
+        onPomodoroOpen={() => openPomodoro()}
+        pomodoroStatus={{
+          isActive: pomodoroActive,
+          isRunning: pomodoroRunning,
+          timeLeft: pomodoroTimeLeft,
+          mode: pomodoroMode,
+          title: pomodoroTitle,
+        }}
+        onLogout={handleLogout}
         onNavigateHome={() => navigate('/dashboard')}
       />
 
@@ -339,7 +352,7 @@ export const CommonLayout: React.FC = () => {
 
       {isMobile && <MobileBottomNav isAdmin={user?.role === 'admin'} theme={theme} />}
 
-      <PomodoroModal open={pomodoroOpen} onClose={() => setPomodoroOpen(false)} />
+      <PomodoroModal />
 
       <UpcomingEventsModal
         visible={isUpcomingModalVisible} events={upcomingEvents}
@@ -353,3 +366,9 @@ export const CommonLayout: React.FC = () => {
     </Layout>
   );
 };
+
+export const CommonLayout: React.FC = () => (
+  <PomodoroProvider>
+    <CommonLayoutContent />
+  </PomodoroProvider>
+);
