@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { colorSchema } from './index';
 
 const isValidDate = (val: string | Date | undefined | null) => {
   if (val === undefined || val === null) return true;
@@ -20,22 +21,33 @@ const recurrenceSchema = z.object({
     message: 'Ngày kết thúc lặp không hợp lệ',
   }),
   count: z.number().int().min(1).max(1000).optional(),
-  exceptions: z.array(z.union([z.string(), z.date()])).optional(),
+  exceptions: z
+    .array(
+      z.union([z.string(), z.date()]).refine(isValidDate, {
+        message: 'Ngày ngoại lệ không hợp lệ',
+      })
+    )
+    .max(1000, 'Tối đa 1000 ngày ngoại lệ')
+    .optional(),
 });
 
 export const createScheduleSchema = z
   .object({
-    title: z.string({ message: 'Tiêu đề là bắt buộc' }).trim().min(1, 'Tiêu đề không được để trống'),
-    description: z.string().optional(),
+    title: z
+      .string({ message: 'Tiêu đề là bắt buộc' })
+      .trim()
+      .min(1, 'Tiêu đề không được để trống')
+      .max(300, 'Tiêu đề tối đa 300 ký tự'),
+    description: z.string().max(5000, 'Mô tả tối đa 5000 ký tự').optional(),
     startTime: z
       .union([z.string(), z.date()], { message: 'Thời gian bắt đầu là bắt buộc' })
       .refine(isValidDate, { message: 'Thời gian bắt đầu không hợp lệ' }),
     endTime: z
       .union([z.string(), z.date()], { message: 'Thời gian kết thúc là bắt buộc' })
       .refine(isValidDate, { message: 'Thời gian kết thúc không hợp lệ' }),
-    color: z.string().optional(),
-    category: z.string().optional(),
-    tags: z.array(z.string()).optional(),
+    color: colorSchema.optional(),
+    category: z.string().trim().max(50, 'Danh mục tối đa 50 ký tự').optional(),
+    tags: z.array(z.string().trim().max(50, 'Thẻ tối đa 50 ký tự')).max(50, 'Tối đa 50 thẻ').optional(),
     priority: z.enum(['low', 'medium', 'high']).optional(),
     recurrence: recurrenceSchema.optional(),
     isAllDay: z.boolean().optional(),
@@ -61,12 +73,27 @@ export const createScheduleSchema = z
       message: 'Thời gian bắt đầu phải trước thời gian kết thúc',
       path: ['endTime'],
     }
+  )
+  .refine(
+    (data) => {
+      if (!data.recurrence?.endDate || data.recurrence?.type === 'none') return true;
+      return new Date(data.recurrence.endDate).getTime() >= new Date(data.startTime).getTime();
+    },
+    {
+      message: 'Ngày kết thúc lặp không được trước thời gian bắt đầu',
+      path: ['recurrence', 'endDate'],
+    }
   );
 
 export const updateScheduleSchema = z
   .object({
-    title: z.string().trim().min(1, 'Tiêu đề không được để trống').optional(),
-    description: z.string().optional(),
+    title: z
+      .string()
+      .trim()
+      .min(1, 'Tiêu đề không được để trống')
+      .max(300, 'Tiêu đề tối đa 300 ký tự')
+      .optional(),
+    description: z.string().max(5000, 'Mô tả tối đa 5000 ký tự').optional(),
     startTime: z
       .union([z.string(), z.date()])
       .optional()
@@ -75,9 +102,9 @@ export const updateScheduleSchema = z
       .union([z.string(), z.date()])
       .optional()
       .refine(isValidDate, { message: 'Thời gian kết thúc không hợp lệ' }),
-    color: z.string().optional(),
-    category: z.string().optional(),
-    tags: z.array(z.string()).optional(),
+    color: colorSchema.optional(),
+    category: z.string().trim().max(50, 'Danh mục tối đa 50 ký tự').optional(),
+    tags: z.array(z.string().trim().max(50, 'Thẻ tối đa 50 ký tự')).max(50, 'Tối đa 50 thẻ').optional(),
     priority: z.enum(['low', 'medium', 'high']).optional(),
     status: z.enum(['pending', 'completed', 'cancelled']).optional(),
     recurrence: recurrenceSchema.optional(),
@@ -102,5 +129,15 @@ export const updateScheduleSchema = z
     {
       message: 'Thời gian bắt đầu phải trước thời gian kết thúc',
       path: ['endTime'],
+    }
+  )
+  .refine(
+    (data) => {
+      if (!data.startTime || !data.recurrence?.endDate || data.recurrence?.type === 'none') return true;
+      return new Date(data.recurrence.endDate).getTime() >= new Date(data.startTime).getTime();
+    },
+    {
+      message: 'Ngày kết thúc lặp không được trước thời gian bắt đầu',
+      path: ['recurrence', 'endDate'],
     }
   );

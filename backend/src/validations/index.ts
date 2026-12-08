@@ -193,19 +193,47 @@ export const analyticsQuery = z.object({
 
 // ---------- schedules (query side) ----------
 
-export const scheduleRangeQuery = z.object({
+export const MAX_SCHEDULE_RANGE_DAYS = 366;
+export const MAX_SCHEDULE_RANGE_MS = MAX_SCHEDULE_RANGE_DAYS * 24 * 60 * 60 * 1000;
+export const MAX_SCHEDULE_PAGE_LIMIT = 200;
+
+const scheduleRangeFields = {
   startTime: dateString.optional(),
   endTime: dateString.optional(),
   creator: objectIdSchema.optional(),
-});
+  page: z.coerce.number().int().min(1, 'Trang phải lớn hơn hoặc bằng 1').optional(),
+  limit: z.coerce.number().int().min(1, 'limit phải >= 1').max(MAX_SCHEDULE_PAGE_LIMIT, `limit tối đa ${MAX_SCHEDULE_PAGE_LIMIT}`).optional(),
+};
 
-export const scheduleSearchQuery = scheduleRangeQuery.extend({
-  keyword: z.string().max(200).optional(),
-  categories: listParam.optional(),
-  priority: listParam.optional(),
-  status: listParam.optional(),
-  tags: listParam.optional(),
-});
+const withValidScheduleRange = <T extends z.ZodRawShape>(schema: z.ZodObject<T>) =>
+  schema
+    .refine(
+      (data: { startTime?: string; endTime?: string }) => {
+        if (!data.startTime || !data.endTime) return true;
+        return new Date(data.startTime).getTime() < new Date(data.endTime).getTime();
+      },
+      { message: 'startTime phải trước endTime', path: ['endTime'] }
+    )
+    .refine(
+      (data: { startTime?: string; endTime?: string }) => {
+        if (!data.startTime || !data.endTime) return true;
+        return new Date(data.endTime).getTime() - new Date(data.startTime).getTime() <= MAX_SCHEDULE_RANGE_MS;
+      },
+      { message: `Khoảng thời gian truy vấn tối đa ${MAX_SCHEDULE_RANGE_DAYS} ngày`, path: ['endTime'] }
+    );
+
+export const scheduleRangeQuery = withValidScheduleRange(z.object(scheduleRangeFields));
+
+export const scheduleSearchQuery = withValidScheduleRange(
+  z.object({
+    ...scheduleRangeFields,
+    keyword: z.string().max(200).optional(),
+    categories: listParam.optional(),
+    priority: listParam.optional(),
+    status: listParam.optional(),
+    tags: listParam.optional(),
+  })
+);
 
 export const scheduleDeleteQuery = z.object({
   deleteMode: z.enum(['all', 'current', 'future']).optional(),

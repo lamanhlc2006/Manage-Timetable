@@ -1,4 +1,33 @@
-import dayjs from 'dayjs';
+import dayjs, { Dayjs } from 'dayjs';
+
+export const MAX_RANGE_CHUNK_DAYS = 365;
+
+/**
+ * Fetches `[start, end)` in chunks of at most `maxChunkDays` and deduplicates by `_id`
+ * so multi-year exports stay within the backend's 1-year schedule query cap (CAL-31).
+ */
+export const fetchRangeInChunks = async <T extends { _id: string }>(
+  start: Dayjs,
+  end: Dayjs,
+  fetcher: (params: { startTime: string; endTime: string }) => Promise<T[]>,
+  maxChunkDays = MAX_RANGE_CHUNK_DAYS
+): Promise<T[]> => {
+  const seen = new Map<string, T>();
+  let cursor = start;
+  while (cursor.isBefore(end)) {
+    const next = cursor.add(maxChunkDays, 'day');
+    const chunkEnd = next.isBefore(end) ? next : end;
+    const chunk = await fetcher({
+      startTime: cursor.toISOString(),
+      endTime: chunkEnd.toISOString(),
+    });
+    for (const item of chunk) {
+      seen.set(item._id, item);
+    }
+    cursor = chunkEnd;
+  }
+  return Array.from(seen.values());
+};
 
 export interface StoredRange {
   startTime: string;

@@ -4,6 +4,7 @@ import { DownloadOutlined, FileExcelOutlined, FileTextOutlined, CalendarOutlined
 import dayjs, { Dayjs } from 'dayjs';
 import { useTranslation } from 'react-i18next';
 import { fetchSchedules, ScheduleEvent } from '../services/scheduleService';
+import { fetchRangeInChunks } from '../utils/calendarRange';
 import {
   downloadExcelReport,
   downloadCsvReport,
@@ -73,7 +74,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ visible, onClose }) =>
         return;
       }
 
-      const events: ScheduleEvent[] = (await fetchSchedules({ startTime: startIso, endTime: endIso }))
+      const events: ScheduleEvent[] = (await fetchRangeInChunks(range.start, range.end, fetchSchedules))
         .filter((s) => s.startTime < endIso && s.endTime > startIso)
         .sort((a, b) => a.startTime.localeCompare(b.startTime));
 

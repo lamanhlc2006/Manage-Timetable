@@ -2,11 +2,15 @@ import { Response } from 'express';
 import { buildIcsCalendar } from '../utils/icsExport';
 import { Schedule } from '../models/Schedule';
 import { Notification } from '../models/Notification';
+import FocusSession from '../models/FocusSession';
+import { ReminderLog } from '../models/ReminderLog';
 import { User } from '../models/User';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import { expandRecurringEvents, checkScheduleConflicts, suggestNextAvailableSlot, findImportConflicts } from '../config/recurrenceHelper';
 import { escapeRegex, normalizeTags } from '../utils/stringUtils';
 import { handleControllerError, isValidObjectId } from '../utils/errorHandler';
+import { withUserLock } from '../utils/userLock';
+import { MAX_SCHEDULE_RANGE_DAYS, MAX_SCHEDULE_RANGE_MS, MAX_SCHEDULE_PAGE_LIMIT } from '../validations';
 import { emitScheduleCreated, emitScheduleUpdated, emitScheduleDeleted, emitSchedulesChanged } from '../config/socket';
 import {
   resolveOccurrenceTimes,
@@ -17,6 +21,86 @@ import {
 } from '../utils/recurrenceEdit';
 import { findGroupRole, canEditInGroup, canModifySchedule, canViewSchedule, groupAudience } from '../utils/groupAccess';
 import { queueGoogleDeletes } from '../services/googleCalendarService';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_PAST_DAYS = 90;
+const DEFAULT_FUTURE_DAYS = 180;
+const MAX_RAW_SCHEDULE_DOCS = 2000;
+const MAX_UNPAGINATED_EVENTS = 2000;
+const DEFAULT_PAGE_LIMIT = 50;
+
+/** Resolves [rangeStart, rangeEnd) with a <= 1-year cap, anchoring any omitted bound (CAL-31). */
+const resolveScheduleRange = (
+  startTime?: unknown,
+  endTime?: unknown
+): { rangeStart: Date; rangeEnd: Date } | { error: string } => {
+  let rangeStart: Date;
+  let rangeEnd: Date;
+
+  if (startTime && endTime) {
+    rangeStart = new Date(String(startTime));
+    rangeEnd = new Date(String(endTime));
+  } else if (startTime) {
+    rangeStart = new Date(String(startTime));
+    rangeEnd = new Date(rangeStart.getTime() + DEFAULT_FUTURE_DAYS * DAY_MS);
+  } else if (endTime) {
+    rangeEnd = new Date(String(endTime));
+    rangeStart = new Date(rangeEnd.getTime() - DEFAULT_PAST_DAYS * DAY_MS);
+  } else {
+    const now = Date.now();
+    rangeStart = new Date(now - DEFAULT_PAST_DAYS * DAY_MS);
+    rangeEnd = new Date(now + DEFAULT_FUTURE_DAYS * DAY_MS);
+  }
+
+  if (isNaN(rangeStart.getTime()) || isNaN(rangeEnd.getTime())) {
+    return { error: 'Invalid startTime or endTime' };
+  }
+  if (rangeStart >= rangeEnd) {
+    return { error: 'startTime phải trước endTime' };
+  }
+  if (rangeEnd.getTime() - rangeStart.getTime() > MAX_SCHEDULE_RANGE_MS) {
+    return { error: `Khoảng thời gian truy vấn tối đa ${MAX_SCHEDULE_RANGE_DAYS} ngày` };
+  }
+  return { rangeStart, rangeEnd };
+};
+
+/** Returns `{ data, pagination }` when page/limit is requested, or a bounded array otherwise (CAL-31). */
+const sendScheduleResult = (res: Response, expanded: any[], query: any): void => {
+  const sorted = [...expanded].sort(
+    (a, b) =>
+      new Date(a.startTime).getTime() - new Date(b.startTime).getTime() ||
+      String(a._id).localeCompare(String(b._id))
+  );
+
+  if (query.page !== undefined || query.limit !== undefined) {
+    const page = Math.max(1, parseInt(String(query.page ?? '1'), 10) || 1);
+    const limit = Math.min(
+      MAX_SCHEDULE_PAGE_LIMIT,
+      Math.max(1, parseInt(String(query.limit ?? String(DEFAULT_PAGE_LIMIT)), 10) || DEFAULT_PAGE_LIMIT)
+    );
+    const total = sorted.length;
+    const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
+    const data = sorted.slice((page - 1) * limit, page * limit);
+    res.json({
+      data,
+      pagination: { page, limit, total, totalPages },
+    });
+    return;
+  }
+
+  res.setHeader('X-Total-Count', String(sorted.length));
+  res.json(sorted.slice(0, MAX_UNPAGINATED_EVENTS));
+};
+
+/** Removes dangling Notification/ReminderLog entries and unlinks FocusSession history after deletes (CAL-30). */
+const cleanupDeletedScheduleRefs = async (scheduleIds: unknown[]): Promise<void> => {
+  if (scheduleIds.length === 0) return;
+  await Promise.all([
+    Notification.deleteMany({ relatedSchedule: { $in: scheduleIds } }),
+    FocusSession.updateMany({ scheduleId: { $in: scheduleIds } }, { $unset: { scheduleId: 1 } }),
+    ReminderLog.deleteMany({ schedule: { $in: scheduleIds } }),
+  ]);
+};
 
 /** Realtime fan-out of a group event to every member except the ones already notified. */
 const broadcastToGroup = async (groupId: unknown, emit: (userId: string) => void, skip: string[] = []) => {
@@ -140,10 +224,12 @@ export const importIcsSchedules = async (req: AuthRequest, res: Response): Promi
     }
 
     // Re-importing the same file must not duplicate events; overlaps are optional (INT-07)
-    const { overlapping, duplicates } = await findImportConflicts(req.user._id.toString(), filtered);
-    const toInsert = filtered.filter((_, idx) => !duplicates.has(idx) && !(skipConflicts && overlapping.has(idx)));
-
-    const inserted = toInsert.length > 0 ? await Schedule.insertMany(toInsert) : [];
+    const { inserted, duplicates, overlapping } = await withUserLock(req.user._id.toString(), async () => {
+      const conflicts = await findImportConflicts(req.user!._id.toString(), filtered);
+      const toInsert = filtered.filter((_, idx) => !conflicts.duplicates.has(idx) && !(skipConflicts && conflicts.overlapping.has(idx)));
+      const docs = toInsert.length > 0 ? await Schedule.insertMany(toInsert) : [];
+      return { inserted: docs, duplicates: conflicts.duplicates, overlapping: conflicts.overlapping };
+    });
 
     if (inserted.length > 0) {
       // One "refetch" signal instead of a fake schedule object (RT-05)
@@ -177,8 +263,12 @@ export const getSchedules = async (req: AuthRequest, res: Response): Promise<voi
     }
 
     const { startTime, endTime, creator } = req.query;
-    const rangeStart = startTime ? new Date(startTime as string) : new Date(Date.now() - 90 * 24 * 3600 * 1000);
-    const rangeEnd = endTime ? new Date(endTime as string) : new Date(Date.now() + 180 * 24 * 3600 * 1000);
+    const rangeResult = resolveScheduleRange(startTime, endTime);
+    if ('error' in rangeResult) {
+      res.status(400).json({ message: rangeResult.error });
+      return;
+    }
+    const { rangeStart, rangeEnd } = rangeResult;
 
     const dateQuery = {
       $or: [
@@ -217,9 +307,12 @@ export const getSchedules = async (req: AuthRequest, res: Response): Promise<voi
 
     const finalQuery = { $and: baseConditions };
 
-    const schedules = await Schedule.find(finalQuery).populate('createdBy', 'username email role');
+    const schedules = await Schedule.find(finalQuery)
+      .sort({ startTime: 1 })
+      .limit(MAX_RAW_SCHEDULE_DOCS)
+      .populate('createdBy', 'username email role');
     const expanded = expandRecurringEvents(schedules, rangeStart, rangeEnd);
-    res.json(expanded);
+    sendScheduleResult(res, expanded, req.query);
   } catch (error: any) {
     handleControllerError(res, error, 'Get schedules error');
   }
@@ -256,16 +349,6 @@ export const createSchedule = async (req: AuthRequest, res: Response): Promise<v
       return;
     }
 
-    // PWA-04: an offline create replayed twice returns the event made the first time
-    const clientId: string | undefined = req.body.clientId;
-    if (clientId) {
-      const already = await Schedule.findOne({ createdBy: req.user._id, clientId }).populate('createdBy', 'username email role');
-      if (already) {
-        res.status(200).json(already);
-        return;
-      }
-    }
-
     // Group event: only the group's owner/editors may add to it (GRP-01)
     if (group) {
       const { group: groupDoc, role } = await findGroupRole(group, req.user._id);
@@ -279,60 +362,88 @@ export const createSchedule = async (req: AuthRequest, res: Response): Promise<v
       }
     }
 
-    // Fetch user's buffer setting
-    const currentUser = await User.findById(req.user._id).select('bufferMinutes');
-    const userBuffer = (currentUser as any)?.bufferMinutes || 0;
+    const clientId: string | undefined = req.body.clientId;
+    type CreateOutcome =
+      | { kind: 'existing'; schedule: any }
+      | { kind: 'conflict'; conflicts: any[]; suggestedSlot: any }
+      | { kind: 'created'; schedule: any };
 
-    // Overlaps are rejected unless the user confirmed them with `force` (CAL-22)
-    const overlapping = force ? [] : await checkScheduleConflicts(
-      req.user._id.toString(),
-      start,
-      end,
-      undefined,
-      req.body.recurrence,
-      userBuffer
-    );
+    // Serialize per-user check+write so concurrent creates cannot both pass overlap detection (CAL-29)
+    // and offline clientId retries remain idempotent (PWA-04).
+    const outcome = await withUserLock<CreateOutcome>(req.user._id.toString(), async () => {
+      if (clientId) {
+        const already = await Schedule.findOne({ createdBy: req.user!._id, clientId }).populate('createdBy', 'username email role');
+        if (already) {
+          return { kind: 'existing', schedule: already };
+        }
+      }
 
-    if (overlapping.length > 0) {
-      // Suggest the next available time slot with the same duration
-      const durationMs = end.getTime() - start.getTime();
-      const suggestedSlot = await suggestNextAvailableSlot(
-        req.user._id.toString(),
-        durationMs,
-        start
-      );
+      const currentUser = await User.findById(req.user!._id).select('bufferMinutes');
+      const userBuffer = (currentUser as any)?.bufferMinutes || 0;
 
+      // Overlaps are rejected unless the user confirmed them with `force` (CAL-22)
+      const overlapping = force
+        ? []
+        : await checkScheduleConflicts(
+            req.user!._id.toString(),
+            start,
+            end,
+            undefined,
+            req.body.recurrence,
+            userBuffer
+          );
+
+      if (overlapping.length > 0) {
+        const durationMs = end.getTime() - start.getTime();
+        const suggestedSlot = await suggestNextAvailableSlot(
+          req.user!._id.toString(),
+          durationMs,
+          start
+        );
+        return { kind: 'conflict', conflicts: overlapping, suggestedSlot };
+      }
+
+      const reminderMinutes = req.body.reminderMinutes !== undefined ? req.body.reminderMinutes : null;
+
+      const newSchedule = await Schedule.create({
+        title,
+        description,
+        startTime: start,
+        endTime: end,
+        color,
+        category,
+        tags: tags || [],
+        priority,
+        recurrence: req.body.recurrence,
+        isAllDay: isAllDay || false,
+        reminderMinutes,
+        reminderSent: false,
+        createdBy: req.user!._id,
+        group: group || undefined,
+        clientId,
+        status: status || 'pending',
+        isPublic: isPublic === true,
+      });
+
+      const populatedSchedule = await Schedule.findById(newSchedule._id).populate('createdBy', 'username email role');
+      return { kind: 'created', schedule: populatedSchedule };
+    });
+
+    if (outcome.kind === 'existing') {
+      res.status(200).json(outcome.schedule);
+      return;
+    }
+
+    if (outcome.kind === 'conflict') {
       res.status(409).json({
         message: 'Phát hiện lịch trình bị trùng lặp!',
-        conflicts: overlapping,
-        suggestedSlot,
+        conflicts: outcome.conflicts,
+        suggestedSlot: outcome.suggestedSlot,
       });
       return;
     }
 
-    const reminderMinutes = req.body.reminderMinutes !== undefined ? req.body.reminderMinutes : null;
-
-    const newSchedule = await Schedule.create({
-      title,
-      description,
-      startTime: start,
-      endTime: end,
-      color,
-      category,
-      tags: tags || [],
-      priority,
-      recurrence: req.body.recurrence,
-      isAllDay: isAllDay || false,
-      reminderMinutes,
-      reminderSent: false,
-      createdBy: req.user._id,
-      group: group || undefined,
-      clientId,
-      status: status || 'pending',
-      isPublic: isPublic === true,
-    });
-
-    const populatedSchedule = await Schedule.findById(newSchedule._id).populate('createdBy', 'username email role');
+    const populatedSchedule = outcome.schedule;
 
     // Emit Socket.IO real-time event
     if (req.user) {
@@ -459,48 +570,29 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
       return;
     }
 
+    // CAL-28: also reject recurrence.endDate < start when startTime wasn't sent in the update body
+    const effectiveRecurrenceType = recurrence?.type ?? schedule.recurrence?.type;
+    const requestedRecurrenceEnd = recurrence?.endDate;
+    if (
+      requestedRecurrenceEnd !== undefined &&
+      requestedRecurrenceEnd !== null &&
+      effectiveRecurrenceType &&
+      effectiveRecurrenceType !== 'none'
+    ) {
+      const recEndDate = new Date(requestedRecurrenceEnd);
+      if (isNaN(recEndDate.getTime()) || recEndDate < start) {
+        res.status(400).json({ message: 'Ngày kết thúc lặp không được trước thời gian bắt đầu' });
+        return;
+      }
+    }
+
     // Skip conflict check for status-only updates (toggle complete/pending)
     const isStatusOnlyUpdate = req.body.status !== undefined &&
       !req.body.title && !req.body.startTime && !req.body.endTime && !req.body.recurrence;
     // Cancelling/completing never conflicts; `force` keeps an overlap the user accepted (CAL-22)
     const becomesInactive = req.body.status === 'cancelled' || req.body.status === 'completed';
     const force = req.body.force === true || req.body.forceCreate === true;
-
-    if (!isStatusOnlyUpdate && !becomesInactive && !force && req.user) {
-      // A single edited occurrence is a one-off event, not a series
-      const effectiveRecurrence = editMode === 'current' && editsOneOccurrence
-        ? undefined
-        : (recurrence !== undefined ? recurrence : schedule.recurrence);
-      // Check against the owner's calendar, not the editor's (CAL-20)
-      const updateUser = await User.findById(createdById).select('bufferMinutes');
-      const updateBuffer = (updateUser as any)?.bufferMinutes || 0;
-      const overlapping = await checkScheduleConflicts(
-        createdById,
-        start,
-        end,
-        targetId,
-        effectiveRecurrence,
-        updateBuffer
-      );
-
-      if (overlapping.length > 0) {
-        // Suggest the next available time slot with the same duration
-        const durationMs = end.getTime() - start.getTime();
-        const suggestedSlot = await suggestNextAvailableSlot(
-          createdById,
-          durationMs,
-          start,
-          targetId
-        );
-
-        res.status(409).json({
-          message: 'Phát hiện lịch trình bị trùng lặp!',
-          conflicts: overlapping,
-          suggestedSlot,
-        });
-        return;
-      }
-    }
+    const previousGroup = schedule.group;
 
     // Copies of the series always belong to the series owner, even when an admin edits (REC-06)
     const copiedFields = () => ({
@@ -520,101 +612,155 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
       isPublic: req.body.isPublic !== undefined ? req.body.isPublic : (schedule as any).isPublic,
     });
 
-    if (editMode === 'current' && editsOneOccurrence && schedule.recurrence) {
-      if (!schedule.recurrence.exceptions) {
-        schedule.recurrence.exceptions = [];
+    type UpdateOutcome =
+      | { kind: 'conflict'; conflicts: any[]; suggestedSlot: any }
+      | { kind: 'current' | 'future' | 'updated'; schedule: any };
+
+    const outcome = await withUserLock<UpdateOutcome>(createdById, async () => {
+      if (!isStatusOnlyUpdate && !becomesInactive && !force && req.user) {
+        // A single edited occurrence is a one-off event, not a series
+        const effectiveRecurrence = editMode === 'current' && editsOneOccurrence
+          ? undefined
+          : (recurrence !== undefined ? recurrence : schedule.recurrence);
+        // Check against the owner's calendar, not the editor's (CAL-20)
+        const updateUser = await User.findById(createdById).select('bufferMinutes');
+        const updateBuffer = (updateUser as any)?.bufferMinutes || 0;
+        const overlapping = await checkScheduleConflicts(
+          createdById,
+          start,
+          end,
+          targetId,
+          effectiveRecurrence,
+          updateBuffer
+        );
+
+        if (overlapping.length > 0) {
+          const durationMs = end.getTime() - start.getTime();
+          const suggestedSlot = await suggestNextAvailableSlot(
+            createdById,
+            durationMs,
+            start,
+            targetId
+          );
+          return { kind: 'conflict', conflicts: overlapping, suggestedSlot };
+        }
       }
-      schedule.recurrence.exceptions.push(occurrenceStart);
+
+      if (editMode === 'current' && editsOneOccurrence && schedule.recurrence) {
+        if (!schedule.recurrence.exceptions) {
+          schedule.recurrence.exceptions = [];
+        }
+        schedule.recurrence.exceptions.push(occurrenceStart);
+        await schedule.save();
+
+        const newExceptionSchedule = await Schedule.create({
+          ...copiedFields(),
+          isException: true,
+          parentEvent: schedule._id,
+        });
+
+        const populated = await Schedule.findById(newExceptionSchedule._id).populate('createdBy', 'username email role');
+        return { kind: 'current', schedule: populated };
+      }
+
+      if (editMode === 'future' && schedule.recurrence) {
+        // REC-05: old series ends right before this occurrence, new series continues the rule
+        const oldRule = plainRecurrence(schedule.recurrence);
+        const { before: oldExceptions, fromOccurrence: newExceptions } = splitExceptions(oldRule.exceptions, occurrenceStart);
+
+        const newRule: any = recurrence
+          ? { ...recurrence }
+          : { type: oldRule.type, interval: oldRule.interval, daysOfWeek: oldRule.daysOfWeek, endDate: oldRule.endDate };
+        // Keep the total number of occurrences unless the user picked a new count
+        if (oldRule.count && (!recurrence || recurrence.count === oldRule.count)) {
+          newRule.count = Math.max(1, oldRule.count - occurrencesBefore);
+        }
+        newRule.exceptions = newExceptions;
+
+        schedule.recurrence.endDate = new Date(occurrenceStart.getTime() - 1000);
+        if (oldRule.count) schedule.recurrence.count = occurrencesBefore;
+        schedule.recurrence.exceptions = oldExceptions;
+        await schedule.save();
+
+        const newSchedule = await Schedule.create({
+          ...copiedFields(),
+          recurrence: newRule,
+        });
+
+        // Edited single occurrences from here on now belong to the new series
+        await Schedule.updateMany(
+          { parentEvent: targetId, startTime: { $gte: occurrenceStart } },
+          { $set: { parentEvent: newSchedule._id } }
+        );
+
+        const populated = await Schedule.findById(newSchedule._id).populate('createdBy', 'username email role');
+        return { kind: 'future', schedule: populated };
+      }
+
+      const reminderMinutes = req.body.reminderMinutes;
+
+      const updateData: any = {};
+      if (title !== undefined) updateData.title = title;
+      if (description !== undefined) updateData.description = description;
+      if (color !== undefined) updateData.color = color;
+      if (category !== undefined) updateData.category = category;
+      if (tags !== undefined) updateData.tags = tags;
+      if (priority !== undefined) updateData.priority = priority;
+      if (req.body.status !== undefined) updateData.status = req.body.status;
+      if (req.body.isPublic !== undefined) updateData.isPublic = req.body.isPublic;
+      if (recurrence !== undefined) {
+        // Replace the rule but keep skipped/edited occurrences (REC-08)
+        updateData.recurrence = {
+          ...recurrence,
+          exceptions: recurrence.exceptions ?? plainRecurrence(schedule.recurrence)?.exceptions ?? [],
+        };
+      }
+      if (isAllDay !== undefined) updateData.isAllDay = isAllDay;
+      if (group !== undefined) updateData.group = group || undefined;
+      if (startTime !== undefined || endTime !== undefined) {
+        updateData.startTime = start;
+        updateData.endTime = end;
+      }
+      if (reminderMinutes !== undefined) {
+        updateData.reminderMinutes = reminderMinutes;
+        updateData.reminderSent = false;
+      } else if (startTime !== undefined) {
+        updateData.reminderSent = false;
+      }
+
+      // set + save (not findByIdAndUpdate) so the model's validate/all-day hooks run (CAL-24)
+      schedule.set(updateData);
       await schedule.save();
+      const updatedSchedule = await Schedule.findById(targetId).populate('createdBy', 'username email role');
+      return { kind: 'updated', schedule: updatedSchedule };
+    });
 
-      const newExceptionSchedule = await Schedule.create({
-        ...copiedFields(),
-        isException: true,
-        parentEvent: schedule._id,
+    if (outcome.kind === 'conflict') {
+      res.status(409).json({
+        message: 'Phát hiện lịch trình bị trùng lặp!',
+        conflicts: outcome.conflicts,
+        suggestedSlot: outcome.suggestedSlot,
       });
+      return;
+    }
 
-      const populated = await Schedule.findById(newExceptionSchedule._id).populate('createdBy', 'username email role');
+    if (outcome.kind === 'current') {
       // The series lost an occurrence and gained a one-off: let clients refetch (RT-05)
       emitSchedulesChanged(createdById, { reason: 'occurrence-edited' });
       await broadcastToGroup(effectiveGroup, (uid) => emitSchedulesChanged(uid, { reason: 'occurrence-edited' }), [createdById]);
-      res.json(populated);
+      res.json(outcome.schedule);
       return;
     }
 
-    if (editMode === 'future' && schedule.recurrence) {
-      // REC-05: old series ends right before this occurrence, new series continues the rule
-      const oldRule = plainRecurrence(schedule.recurrence);
-      const { before: oldExceptions, fromOccurrence: newExceptions } = splitExceptions(oldRule.exceptions, occurrenceStart);
-
-      const newRule: any = recurrence
-        ? { ...recurrence }
-        : { type: oldRule.type, interval: oldRule.interval, daysOfWeek: oldRule.daysOfWeek, endDate: oldRule.endDate };
-      // Keep the total number of occurrences unless the user picked a new count
-      if (oldRule.count && (!recurrence || recurrence.count === oldRule.count)) {
-        newRule.count = Math.max(1, oldRule.count - occurrencesBefore);
-      }
-      newRule.exceptions = newExceptions;
-
-      schedule.recurrence.endDate = new Date(occurrenceStart.getTime() - 1000);
-      if (oldRule.count) schedule.recurrence.count = occurrencesBefore;
-      schedule.recurrence.exceptions = oldExceptions;
-      await schedule.save();
-
-      const newSchedule = await Schedule.create({
-        ...copiedFields(),
-        recurrence: newRule,
-      });
-
-      // Edited single occurrences from here on now belong to the new series
-      await Schedule.updateMany(
-        { parentEvent: targetId, startTime: { $gte: occurrenceStart } },
-        { $set: { parentEvent: newSchedule._id } }
-      );
-
-      const populated = await Schedule.findById(newSchedule._id).populate('createdBy', 'username email role');
+    if (outcome.kind === 'future') {
       // Series split in two: one generic refetch instead of half-updated objects (RT-05)
       emitSchedulesChanged(createdById, { reason: 'series-split' });
       await broadcastToGroup(effectiveGroup, (uid) => emitSchedulesChanged(uid, { reason: 'series-split' }), [createdById]);
-      res.json(populated);
+      res.json(outcome.schedule);
       return;
     }
 
-    const reminderMinutes = req.body.reminderMinutes;
-
-    const updateData: any = {};
-    if (title !== undefined) updateData.title = title;
-    if (description !== undefined) updateData.description = description;
-    if (color !== undefined) updateData.color = color;
-    if (category !== undefined) updateData.category = category;
-    if (tags !== undefined) updateData.tags = tags;
-    if (priority !== undefined) updateData.priority = priority;
-    if (req.body.status !== undefined) updateData.status = req.body.status;
-    if (req.body.isPublic !== undefined) updateData.isPublic = req.body.isPublic;
-    if (recurrence !== undefined) {
-      // Replace the rule but keep skipped/edited occurrences (REC-08)
-      updateData.recurrence = {
-        ...recurrence,
-        exceptions: recurrence.exceptions ?? plainRecurrence(schedule.recurrence)?.exceptions ?? [],
-      };
-    }
-    if (isAllDay !== undefined) updateData.isAllDay = isAllDay;
-    if (group !== undefined) updateData.group = group || undefined;
-    if (startTime !== undefined || endTime !== undefined) {
-      updateData.startTime = start;
-      updateData.endTime = end;
-    }
-    if (reminderMinutes !== undefined) {
-      updateData.reminderMinutes = reminderMinutes;
-      updateData.reminderSent = false;
-    } else if (startTime !== undefined) {
-      updateData.reminderSent = false;
-    }
-
-    // set + save (not findByIdAndUpdate) so the model's validate/all-day hooks run (CAL-24)
-    schedule.set(updateData);
-    await schedule.save();
-    const updatedSchedule = await Schedule.findById(targetId).populate('createdBy', 'username email role');
-
+    const updatedSchedule = outcome.schedule;
     const targetUserId = (schedule.createdBy as any)._id
       ? (schedule.createdBy as any)._id.toString()
       : schedule.createdBy.toString();
@@ -623,7 +769,7 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
       emitScheduleUpdated(targetUserId, updatedSchedule);
       // Old and new group both need to refresh when the event moves between groups
       const notified = [targetUserId];
-      for (const g of new Set([String(schedule.group || ''), String(effectiveGroup || '')])) {
+      for (const g of new Set([String(previousGroup || ''), String(effectiveGroup || '')])) {
         if (!g) continue;
         await broadcastToGroup(g, (uid) => {
           notified.push(uid);
@@ -735,11 +881,15 @@ export const deleteSchedule = async (req: AuthRequest, res: Response): Promise<v
       schedule.recurrence.endDate = dayBefore;
       await schedule.save();
 
-      await queueGoogleDeletes(createdById, { parentEvent: targetId, startTime: { $gte: occurrenceDate } });
-      await Schedule.deleteMany({
+      const futureQuery = {
         parentEvent: targetId,
         startTime: { $gte: occurrenceDate },
-      });
+      };
+      const futureChildren = await Schedule.find(futureQuery).select('_id').lean();
+      const futureChildIds = (futureChildren || []).map((c: any) => c._id);
+      await queueGoogleDeletes(createdById, futureQuery);
+      await Schedule.deleteMany(futureQuery);
+      await cleanupDeletedScheduleRefs(futureChildIds);
 
       emitSchedulesChanged(createdById, { reason: 'series-truncated' });
       await broadcastToGroup(schedule.group, (uid) => emitSchedulesChanged(uid, { reason: 'series-truncated' }), [createdById]);
@@ -765,9 +915,12 @@ export const deleteSchedule = async (req: AuthRequest, res: Response): Promise<v
     }
 
     // Deleted locally → deleted on Google at the next sync (INT-04)
+    const childExceptions = await Schedule.find({ parentEvent: targetId }).select('_id').lean();
+    const deletedIds: unknown[] = [targetId, ...(childExceptions || []).map((c: any) => c._id)];
     await queueGoogleDeletes(targetUserId, { $or: [{ _id: targetId }, { parentEvent: targetId }] });
     await Schedule.findByIdAndDelete(targetId);
     await Schedule.deleteMany({ parentEvent: targetId });
+    await cleanupDeletedScheduleRefs(deletedIds);
 
     if (req.user) {
       emitScheduleDeleted(targetUserId, targetId);
@@ -818,8 +971,12 @@ export const searchSchedules = async (req: AuthRequest, res: Response): Promise<
       return;
     }
 
-    const rangeStart = startTime ? new Date(startTime as string) : new Date(Date.now() - 90 * 24 * 3600 * 1000);
-    const rangeEnd = endTime ? new Date(endTime as string) : new Date(Date.now() + 180 * 24 * 3600 * 1000);
+    const rangeResult = resolveScheduleRange(startTime, endTime);
+    if ('error' in rangeResult) {
+      res.status(400).json({ message: rangeResult.error });
+      return;
+    }
+    const { rangeStart, rangeEnd } = rangeResult;
 
     const dateQuery = {
       $or: [
@@ -908,9 +1065,12 @@ export const searchSchedules = async (req: AuthRequest, res: Response): Promise<
 
     const finalQuery = { $and: baseConditions };
 
-    const schedules = await Schedule.find(finalQuery).populate('createdBy', 'username email role');
+    const schedules = await Schedule.find(finalQuery)
+      .sort({ startTime: 1 })
+      .limit(MAX_RAW_SCHEDULE_DOCS)
+      .populate('createdBy', 'username email role');
     const expanded = expandRecurringEvents(schedules, rangeStart, rangeEnd);
-    res.json(expanded);
+    sendScheduleResult(res, expanded, req.query);
   } catch (error: any) {
     handleControllerError(res, error, 'Search schedules error');
   }
