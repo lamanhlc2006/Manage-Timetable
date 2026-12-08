@@ -496,7 +496,8 @@
     "title": "Sự kiện sắp diễn ra trong 24h tới",
     "subtitle": "Dưới đây là các lịch trình của bạn dự kiến sẽ diễn ra trong vòng 24 giờ tiếp theo:",
     "empty": "Không có sự kiện nào trong 24 giờ tới",
-    "understandBtn": "Đã hiểu"
+    "understandBtn": "Đã hiểu",
+    "dontShowLabel": "Không tự động hiển thị lại"
   },
   "group": {
     "create": "Tạo nhóm",

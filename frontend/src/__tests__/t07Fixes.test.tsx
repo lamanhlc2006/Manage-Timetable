@@ -74,6 +74,7 @@ vi.mock('../services/notificationService', () => ({
 vi.mock('../services/socketService', () => ({
   subscribeToScheduleEvents: vi.fn(() => vi.fn()),
   disconnectSocket: vi.fn(),
+  getSocket: vi.fn(() => ({ connected: true })),
 }));
 
 vi.mock('../services/focusService', () => ({

@@ -112,14 +112,40 @@ export const subscribeUserToWebPush = async (): Promise<boolean> => {
 };
 
 /**
+ * Checks whether this browser currently holds an active PushManager subscription.
+ */
+export const getWebPushSubscriptionStatus = async (): Promise<boolean> => {
+  try {
+    if (
+      typeof window === 'undefined' ||
+      !('serviceWorker' in navigator) ||
+      !('PushManager' in window) ||
+      !('Notification' in window) ||
+      Notification.permission !== 'granted'
+    ) {
+      return false;
+    }
+
+    const registration = await navigator.serviceWorker.getRegistration?.();
+    if (!registration?.pushManager) return false;
+
+    const subscription = await registration.pushManager.getSubscription();
+    return Boolean(subscription);
+  } catch (error) {
+    console.error('Failed to get Web Push subscription status:', error);
+    return false;
+  }
+};
+
+/**
  * Unsubscribes current browser instance from Web Push Notification
  */
 export const unsubscribeUserFromWebPush = async (): Promise<boolean> => {
   try {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return false;
 
-    const registration = await navigator.serviceWorker.ready;
-    const subscription = await registration.pushManager.getSubscription();
+    const registration = await navigator.serviceWorker.getRegistration?.();
+    const subscription = registration ? await registration.pushManager.getSubscription() : null;
 
     if (subscription) {
       await api.post('/notifications/unsubscribe', { endpoint: subscription.endpoint });

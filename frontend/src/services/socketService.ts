@@ -86,6 +86,8 @@ export const subscribeToScheduleEvents = (callbacks: {
   /** Bulk change (import, template, Google sync, series split): refetch (RT-05) */
   onChanged?: (data: { reason: string; count?: number }) => void;
   onNotificationNew?: (notification: any) => void;
+  onConnect?: () => void;
+  onDisconnect?: () => void;
 }) => {
   const s = connectSocket();
   if (!s) return () => {};
@@ -95,6 +97,8 @@ export const subscribeToScheduleEvents = (callbacks: {
   if (callbacks.onDeleted) s.on('schedule:deleted', callbacks.onDeleted);
   if (callbacks.onChanged) s.on('schedule:changed', callbacks.onChanged);
   if (callbacks.onNotificationNew) s.on('notification:new', callbacks.onNotificationNew);
+  if (callbacks.onConnect) s.on('connect', callbacks.onConnect);
+  if (callbacks.onDisconnect) s.on('disconnect', callbacks.onDisconnect);
 
   return () => {
     if (callbacks.onCreated) s.off('schedule:created', callbacks.onCreated);
@@ -102,5 +106,7 @@ export const subscribeToScheduleEvents = (callbacks: {
     if (callbacks.onDeleted) s.off('schedule:deleted', callbacks.onDeleted);
     if (callbacks.onChanged) s.off('schedule:changed', callbacks.onChanged);
     if (callbacks.onNotificationNew) s.off('notification:new', callbacks.onNotificationNew);
+    if (callbacks.onConnect) s.off('connect', callbacks.onConnect);
+    if (callbacks.onDisconnect) s.off('disconnect', callbacks.onDisconnect);
   };
 };

@@ -7,7 +7,6 @@ const NotificationSchema = new Schema<INotification>(
       type: Schema.Types.ObjectId,
       ref: 'User',
       required: [true, 'Notification must have a recipient'],
-      index: true,
     },
     type: {
       type: String,
@@ -43,5 +42,8 @@ const NotificationSchema = new Schema<INotification>(
     timestamps: true,
   }
 );
+
+NotificationSchema.index({ recipient: 1, createdAt: -1 });
+NotificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 90 });
 
 export const Notification = model<INotification>('Notification', NotificationSchema);

@@ -46,6 +46,7 @@ interface AppHeaderProps {
   onNotificationClick: (item: NotificationItem) => void;
   // Push notification props
   pushPermission: NotificationPermission;
+  pushSubscribed?: boolean;
   onTogglePush: () => void;
   // Action props
   onPomodoroOpen: () => void;
@@ -69,6 +70,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onDeleteNotif,
   onNotificationClick,
   pushPermission,
+  pushSubscribed,
   onTogglePush,
   onPomodoroOpen,
   pomodoroStatus,
@@ -76,6 +78,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onNavigateHome,
 }) => {
   const { t } = useTranslation();
+  const isPushEnabled = pushSubscribed ?? (pushPermission === 'granted');
 
   const renderPomodoroTrigger = () => {
     if (pomodoroStatus?.isActive) {
@@ -181,10 +184,10 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <Text style={{ fontSize: '12px', color: 'var(--app-text-secondary)' }}>Web Push:</Text>
           <Button type="text" size="small" onClick={onTogglePush}
-            icon={<BellOutlined style={{ color: pushPermission === 'granted' ? '#52c41a' : '#555' }} />}
+            icon={<BellOutlined style={{ color: isPushEnabled ? '#52c41a' : '#555' }} />}
             style={{ fontSize: '12px' }}
           >
-            {pushPermission === 'granted' ? t('nav.webPushOn') : t('nav.webPushOff')}
+            {isPushEnabled ? t('nav.webPushOn') : t('nav.webPushOff')}
           </Button>
         </div>
 
@@ -245,9 +248,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </>
         ) : (
           <>
-            <Tooltip title={pushPermission === 'granted' ? t('nav.webPushEnabled') : t('nav.enableWebPush')}>
+            <Tooltip title={isPushEnabled ? t('nav.webPushEnabled') : t('nav.enableWebPush')}>
               <Button type="text" shape="circle" onClick={onTogglePush}
-                icon={<BellOutlined style={{ fontSize: '18px', color: pushPermission === 'granted' ? '#52c41a' : (theme === 'dark' ? 'rgba(255, 255, 255, 0.65)' : '#555') }} />}
+                icon={<BellOutlined style={{ fontSize: '18px', color: isPushEnabled ? '#52c41a' : (theme === 'dark' ? 'rgba(255, 255, 255, 0.65)' : '#555') }} />}
                 style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
               />
             </Tooltip>

@@ -496,7 +496,8 @@
     "title": "Upcoming Events in Next 24 Hours",
     "subtitle": "Here are your events scheduled for the next 24 hours:",
     "empty": "No upcoming events in the next 24 hours",
-    "understandBtn": "Got it"
+    "understandBtn": "Got it",
+    "dontShowLabel": "Don't show automatically again"
   },
   "group": {
     "create": "Create group",
