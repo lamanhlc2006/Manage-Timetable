@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { colorSchema } from './index';
+import { colorSchema, hasDaysForCustomRecurrence } from './index';
 
 const isValidDate = (val: string | Date | undefined | null) => {
   if (val === undefined || val === null) return true;
@@ -13,23 +13,28 @@ const groupIdSchema = z
   .nullable()
   .optional();
 
-const recurrenceSchema = z.object({
-  type: z.enum(['none', 'daily', 'weekly', 'monthly', 'custom']).optional(),
-  interval: z.number().int().min(1).max(365).optional(),
-  daysOfWeek: z.array(z.number().int().min(0).max(6)).max(7).optional(),
-  endDate: z.union([z.string(), z.date()]).nullable().optional().refine(isValidDate, {
-    message: 'Ngày kết thúc lặp không hợp lệ',
-  }),
-  count: z.number().int().min(1).max(1000).optional(),
-  exceptions: z
-    .array(
-      z.union([z.string(), z.date()]).refine(isValidDate, {
-        message: 'Ngày ngoại lệ không hợp lệ',
-      })
-    )
-    .max(1000, 'Tối đa 1000 ngày ngoại lệ')
-    .optional(),
-});
+const recurrenceSchema = z
+  .object({
+    type: z.enum(['none', 'daily', 'weekly', 'monthly', 'custom']).optional(),
+    interval: z.number().int().min(1).max(365).optional(),
+    daysOfWeek: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+    endDate: z.union([z.string(), z.date()]).nullable().optional().refine(isValidDate, {
+      message: 'Ngày kết thúc lặp không hợp lệ',
+    }),
+    count: z.number().int().min(1).max(1000).optional(),
+    exceptions: z
+      .array(
+        z.union([z.string(), z.date()]).refine(isValidDate, {
+          message: 'Ngày ngoại lệ không hợp lệ',
+        })
+      )
+      .max(1000, 'Tối đa 1000 ngày ngoại lệ')
+      .optional(),
+  })
+  .refine(hasDaysForCustomRecurrence, {
+    message: 'Lặp tùy chỉnh (custom) cần chọn ít nhất 1 ngày trong tuần',
+    path: ['daysOfWeek'],
+  });
 
 export const createScheduleSchema = z
   .object({
@@ -110,6 +115,11 @@ export const updateScheduleSchema = z
     recurrence: recurrenceSchema.optional(),
     isAllDay: z.boolean().optional(),
     recurrenceEditMode: z.enum(['all', 'current', 'future']).optional(),
+    instanceDate: z
+      .union([z.string(), z.date()])
+      .nullable()
+      .optional()
+      .refine(isValidDate, { message: 'Ngày buổi lặp không hợp lệ' }),
     reminderMinutes: z.number().int().min(0).max(60 * 24 * 30).nullable().optional(),
     group: groupIdSchema,
     isPublic: z.boolean().optional(),

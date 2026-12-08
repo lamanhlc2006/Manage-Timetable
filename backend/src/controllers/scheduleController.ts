@@ -467,7 +467,7 @@ export const createSchedule = async (req: AuthRequest, res: Response): Promise<v
  */
 export const updateSchedule = async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
-  const { title, description, startTime, endTime, color, category, priority, tags, recurrence, recurrenceEditMode, isAllDay, group } = req.body;
+  const { title, description, startTime, endTime, color, category, priority, tags, recurrence, recurrenceEditMode, instanceDate, isAllDay, group } = req.body;
 
   try {
     let targetId = id;
@@ -524,6 +524,17 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
 
     const isRecurringSeries = !!schedule.recurrence && schedule.recurrence.type !== 'none';
 
+    let explicitInstanceDate: Date | null = null;
+    if (instanceDate !== undefined && instanceDate !== null && instanceDate !== '') {
+      const parsed = new Date(instanceDate);
+      if (isNaN(parsed.getTime())) {
+        res.status(400).json({ message: 'Ngày buổi lặp (instanceDate) không hợp lệ' });
+        return;
+      }
+      explicitInstanceDate = parsed;
+    }
+    const hasInstanceTarget = explicitInstanceDate !== null || isVirtualInstance;
+
     // A virtual id only means something together with an edit scope (REC-07)
     if (isVirtualInstance && !recurrenceEditMode) {
       res.status(400).json({ message: 'Cần chọn phạm vi sửa (recurrenceEditMode) cho một buổi của chuỗi lặp' });
@@ -533,10 +544,16 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
       res.status(400).json({ message: 'Chỉ sự kiện lặp lại mới sửa được "từ buổi này về sau"' });
       return;
     }
+    if (isRecurringSeries && recurrenceEditMode === 'current' && !hasInstanceTarget) {
+      res.status(400).json({ message: 'Cần truyền instanceDate hoặc ID buổi lặp khi sửa chế độ current' });
+      return;
+    }
 
     const masterRange = { start: new Date(schedule.startTime), end: new Date(schedule.endTime) };
     const masterDurationMs = masterRange.end.getTime() - masterRange.start.getTime();
-    const occurrenceStart = isVirtualInstance ? new Date(instanceTimestamp) : masterRange.start;
+    // Prefer validated body.instanceDate over parsing the virtual id suffix (REC-10)
+    const occurrenceStart =
+      explicitInstanceDate ?? (isVirtualInstance ? new Date(instanceTimestamp) : masterRange.start);
 
     // "From this one on" starting at the first occurrence is the same as editing the whole series
     let editMode = recurrenceEditMode;
@@ -545,13 +562,13 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
       occurrencesBefore = countOccurrencesBefore(schedule, occurrenceStart);
       if (occurrencesBefore === 0) editMode = 'all';
     }
-    const editsOneOccurrence = isVirtualInstance && (editMode === 'current' || editMode === 'future');
+    const editsOneOccurrence = hasInstanceTarget && (editMode === 'current' || editMode === 'future');
 
     let start: Date;
     let end: Date;
     if (editsOneOccurrence) {
       ({ start, end } = resolveOccurrenceTimes(occurrenceStart, masterDurationMs, startTime, endTime));
-    } else if (isVirtualInstance) {
+    } else if (hasInstanceTarget && isRecurringSeries) {
       // Whole series edited from one occurrence: shift the master, keep its first date (REC-03)
       ({ start, end } = shiftMasterTimes(masterRange, occurrenceStart, startTime, endTime));
     } else {
@@ -646,17 +663,20 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
         }
       }
 
-      if (editMode === 'current' && editsOneOccurrence && schedule.recurrence) {
+      if (editMode === 'current' && editsOneOccurrence && schedule.recurrence && schedule.recurrence.type !== 'none') {
         if (!schedule.recurrence.exceptions) {
           schedule.recurrence.exceptions = [];
         }
-        schedule.recurrence.exceptions.push(occurrenceStart);
+        if (!schedule.recurrence.exceptions.some((d: Date) => new Date(d).getTime() === occurrenceStart.getTime())) {
+          schedule.recurrence.exceptions.push(occurrenceStart);
+        }
         await schedule.save();
 
         const newExceptionSchedule = await Schedule.create({
           ...copiedFields(),
           isException: true,
           parentEvent: schedule._id,
+          originalStartTime: occurrenceStart,
         });
 
         const populated = await Schedule.findById(newExceptionSchedule._id).populate('createdBy', 'username email role');
@@ -708,11 +728,26 @@ export const updateSchedule = async (req: AuthRequest, res: Response): Promise<v
       if (priority !== undefined) updateData.priority = priority;
       if (req.body.status !== undefined) updateData.status = req.body.status;
       if (req.body.isPublic !== undefined) updateData.isPublic = req.body.isPublic;
+      const offsetMs =
+        startTime !== undefined || endTime !== undefined ? start.getTime() - masterRange.start.getTime() : 0;
+      const existingExceptions = plainRecurrence(schedule.recurrence)?.exceptions ?? [];
+      const shiftedExistingExceptions =
+        offsetMs !== 0
+          ? existingExceptions.map((d: Date) => new Date(new Date(d).getTime() + offsetMs))
+          : existingExceptions;
+
       if (recurrence !== undefined) {
         // Replace the rule but keep skipped/edited occurrences (REC-08)
         updateData.recurrence = {
           ...recurrence,
-          exceptions: recurrence.exceptions ?? plainRecurrence(schedule.recurrence)?.exceptions ?? [],
+          exceptions: recurrence.exceptions ?? shiftedExistingExceptions,
+        };
+      } else if (offsetMs !== 0 && schedule.recurrence && schedule.recurrence.type !== 'none' && existingExceptions.length > 0) {
+        // Keep exact-instant exceptions aligned when shifting the whole series time (REC-11)
+        const existingRule = plainRecurrence(schedule.recurrence);
+        updateData.recurrence = {
+          ...existingRule,
+          exceptions: shiftedExistingExceptions,
         };
       }
       if (isAllDay !== undefined) updateData.isAllDay = isAllDay;
@@ -852,15 +887,32 @@ export const deleteSchedule = async (req: AuthRequest, res: Response): Promise<v
       return;
     }
 
-    if (deleteMode === 'current' && instanceTimestamp > 0) {
-      const occurrenceDate = new Date(instanceTimestamp);
+    let explicitInstanceDate: Date | null = null;
+    if (req.query.instanceDate !== undefined && req.query.instanceDate !== null && req.query.instanceDate !== '') {
+      const parsed = new Date(String(req.query.instanceDate));
+      if (isNaN(parsed.getTime())) {
+        res.status(400).json({ message: 'Ngày buổi lặp (instanceDate) không hợp lệ' });
+        return;
+      }
+      explicitInstanceDate = parsed;
+    }
+    const targetOccurrenceDate =
+      explicitInstanceDate ?? (instanceTimestamp > 0 ? new Date(instanceTimestamp) : null);
+
+    if (deleteMode === 'current') {
+      if (!targetOccurrenceDate) {
+        res.status(400).json({ message: 'Cần truyền instanceDate hoặc ID buổi lặp khi xoá chế độ current' });
+        return;
+      }
       if (!schedule.recurrence) {
         schedule.recurrence = { type: 'none', interval: 1 };
       }
       if (!schedule.recurrence.exceptions) {
         schedule.recurrence.exceptions = [];
       }
-      schedule.recurrence.exceptions.push(occurrenceDate);
+      if (!schedule.recurrence.exceptions.some((d: Date) => new Date(d).getTime() === targetOccurrenceDate.getTime())) {
+        schedule.recurrence.exceptions.push(targetOccurrenceDate);
+      }
       await schedule.save();
 
       emitSchedulesChanged(createdById, { reason: 'occurrence-deleted' });
@@ -869,10 +921,8 @@ export const deleteSchedule = async (req: AuthRequest, res: Response): Promise<v
       return;
     }
 
-    if (deleteMode === 'future' && (instanceTimestamp > 0 || req.query.instanceDate)) {
-      const occurrenceDate = instanceTimestamp > 0
-        ? new Date(instanceTimestamp)
-        : new Date(req.query.instanceDate as string);
+    if (deleteMode === 'future' && targetOccurrenceDate) {
+      const occurrenceDate = targetOccurrenceDate;
 
       const dayBefore = new Date(occurrenceDate.getTime() - 1000);
       if (!schedule.recurrence) {

@@ -3,7 +3,6 @@
  * Kept free of DB access so the date math can be unit-tested.
  */
 import { expandRecurringEvents } from '../config/recurrenceHelper';
-import { getDefaultTimezone, toZonedDateKey } from './timezone';
 
 export interface TimeRange {
   start: Date;
@@ -68,19 +67,19 @@ export const countOccurrencesBefore = (master: any, before: Date): number => {
   return expandRecurringEvents([withoutExceptions as any], new Date(obj.startTime), before).length;
 };
 
-/** Splits exception dates at the occurrence's local day (old series keeps earlier ones). */
+/** Splits exception instants at `occurrenceStart` (old series keeps strictly earlier ones). */
 export const splitExceptions = (
   exceptions: Array<Date | string> | undefined,
   occurrenceStart: Date,
-  timeZone: string = getDefaultTimezone()
+  _timeZone?: string
 ): { before: Date[]; fromOccurrence: Date[] } => {
-  const pivot = toZonedDateKey(occurrenceStart, timeZone);
+  const pivotMs = occurrenceStart.getTime();
   const before: Date[] = [];
   const fromOccurrence: Date[] = [];
   for (const raw of exceptions || []) {
     const d = new Date(raw);
     if (isNaN(d.getTime())) continue;
-    (toZonedDateKey(d, timeZone) < pivot ? before : fromOccurrence).push(d);
+    (d.getTime() < pivotMs ? before : fromOccurrence).push(d);
   }
   return { before, fromOccurrence };
 };

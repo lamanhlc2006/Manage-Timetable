@@ -55,6 +55,7 @@ export interface ISchedule extends Document {
   recurrence?: IRecurrence;
   isException?: boolean;
   parentEvent?: Types.ObjectId | ISchedule;
+  originalStartTime?: Date;
   isPublic?: boolean;
   group?: Types.ObjectId;
   isAllDay?: boolean;

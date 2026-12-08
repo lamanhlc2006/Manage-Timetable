@@ -56,7 +56,7 @@ interface ScheduleCalendarProps {
   onCreate: (data: CreateScheduleInput & { force?: boolean }) => Promise<void>;
   onUpdate: (id: string, data: Partial<CreateScheduleInput> & { force?: boolean; recurrenceEditMode?: 'all' | 'current' | 'future'; instanceDate?: string }) => Promise<void>;
   onDelete: (id: string, deleteMode?: 'all' | 'current' | 'future') => Promise<void>;
-  onPatchTime?: (id: string, startTime: string, endTime: string, recurrenceEditMode?: 'all' | 'current' | 'future', isAllDay?: boolean) => Promise<ScheduleEvent | void>;
+  onPatchTime?: (id: string, startTime: string, endTime: string, recurrenceEditMode?: 'all' | 'current' | 'future', isAllDay?: boolean, instanceDate?: string) => Promise<ScheduleEvent | void>;
   onFilterChange: (filters: {
     keyword?: string;
     categories?: string[];
@@ -628,10 +628,22 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
     [applyVisibleRange]
   );
 
-  const savePatch = async (id: string, range: StoredRange, mode?: 'all' | 'current' | 'future') => {
+  const savePatch = async (id: string, range: StoredRange, mode?: 'all' | 'current' | 'future', instanceDate?: string) => {
     const { startTime, endTime, isAllDay } = range;
-    if (onPatchTime) return (await onPatchTime(id, startTime, endTime, mode, isAllDay)) || undefined;
-    return patchScheduleTime(id, { startTime, endTime, isAllDay, recurrenceEditMode: mode });
+    if (onPatchTime) {
+      return (
+        (instanceDate !== undefined
+          ? await onPatchTime(id, startTime, endTime, mode, isAllDay, instanceDate)
+          : await onPatchTime(id, startTime, endTime, mode, isAllDay)) || undefined
+      );
+    }
+    return patchScheduleTime(id, {
+      startTime,
+      endTime,
+      isAllDay,
+      recurrenceEditMode: mode,
+      ...(instanceDate !== undefined ? { instanceDate } : {}),
+    });
   };
 
   const handleEventChange = async (changeInfo: any) => {
@@ -659,9 +671,12 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
     const next = toStoredRange(event);
     const prev = oldEvent ? toStoredRange(oldEvent) : null;
     const startIso = next.startTime;
+    const virtualTs = eventId.includes('_') ? Number(eventId.split('_')[1]) : NaN;
+    const occurrenceIso = !isNaN(virtualTs) ? new Date(virtualTs).toISOString() : prev?.startTime;
+    const instanceDate = mode && eventId.includes('_') ? occurrenceIso : undefined;
 
     try {
-      const saved = await savePatch(eventId, next, mode);
+      const saved = await savePatch(eventId, next, mode, instanceDate);
 
       // Undo must target what the move produced, never replay the virtual id (that would add
       // another exception and duplicate the occurrence):
@@ -676,7 +691,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
           undo = () => savePatch(saved._id, prev);
         } else if (mode === 'all') {
           const seriesId = eventId.split('_')[0];
-          undo = () => savePatch(`${seriesId}_${new Date(startIso).getTime()}`, prev, 'all');
+          undo = () => savePatch(`${seriesId}_${new Date(startIso).getTime()}`, prev, 'all', startIso);
         }
       }
 

@@ -8,13 +8,12 @@ import {
   fromDayIndex,
   dayOfWeekFromIndex,
   daysInMonth,
-  toZonedDateKey,
 } from '../utils/timezone';
 
 /**
  * Expands recurring schedules into virtual occurrences (instances) within a given date range.
  * Non-recurring schedules are kept as-is if they overlap the query range.
- * Recurring instances are skipped if their local date (YYYY-MM-DD) matches any exception date.
+ * Recurring instances are skipped if their exact start instant matches any exception timestamp (REC-11).
  *
  * All calendar math (day of week, wall-clock time, month length) is done in `timeZone`
  * (default APP_TIMEZONE / Asia/Ho_Chi_Minh), never in the server's local timezone.
@@ -52,13 +51,13 @@ export const expandRecurringEvents = (
     const endDate = recurrence.endDate ? new Date(recurrence.endDate) : null;
     const maxCount = recurrence.count || null; // Max total occurrences
 
-    // Parse exceptions to local YYYY-MM-DD format for fast lookup
-    const exceptionsSet = new Set<string>();
+    // Match exceptions by exact occurrence instant so two occurrences on the same day stay distinct (REC-11)
+    const exactExceptions = new Set<number>();
     if (recurrence.exceptions && Array.isArray(recurrence.exceptions)) {
       recurrence.exceptions.forEach((exc: any) => {
         const d = new Date(exc);
         if (!isNaN(d.getTime())) {
-          exceptionsSet.add(toZonedDateKey(d, timeZone));
+          exactExceptions.add(d.getTime());
         }
       });
     }
@@ -81,7 +80,7 @@ export const expandRecurringEvents = (
 
     const pushInstance = (currentStart: Date) => {
       const currentEnd = new Date(currentStart.getTime() + duration);
-      if (exceptionsSet.has(toZonedDateKey(currentStart, timeZone))) return;
+      if (exactExceptions.has(currentStart.getTime())) return;
       if (currentStart.getTime() < endLimit && currentEnd.getTime() > startLimit) {
         const instanceId = `${eventObj._id}_${currentStart.getTime()}`;
         result.push({
@@ -160,9 +159,12 @@ export const expandRecurringEvents = (
         n++;
         pushInstance(currentStart);
       }
+    } else if (type === 'custom') {
+      // Custom recurrence without daysOfWeek has no matching weekdays; never fall back silently to daily (REC-11)
+      continue;
     } else {
-      // Daily, Weekly without daysOfWeek, or Custom without daysOfWeek (every day)
-      const stepDays = type === 'daily' ? interval : type === 'weekly' ? 7 * interval : 1;
+      // Daily or Weekly without daysOfWeek
+      const stepDays = type === 'daily' ? interval : 7 * interval;
       let n = 0;
 
       if (templateDayIdx < startLimitDayIdx) {

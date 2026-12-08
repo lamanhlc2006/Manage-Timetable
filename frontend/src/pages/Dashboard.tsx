@@ -149,8 +149,21 @@ export const Dashboard: React.FC = () => {
     await reloadOwn();
   };
 
-  const handlePatchTime = async (id: string, startTime: string, endTime: string, recurrenceEditMode?: 'all' | 'current' | 'future', isAllDay?: boolean) => {
-    const saved = await patchScheduleTime(id, { startTime, endTime, isAllDay, recurrenceEditMode });
+  const handlePatchTime = async (
+    id: string,
+    startTime: string,
+    endTime: string,
+    recurrenceEditMode?: 'all' | 'current' | 'future',
+    isAllDay?: boolean,
+    instanceDate?: string
+  ) => {
+    const saved = await patchScheduleTime(id, {
+      startTime,
+      endTime,
+      isAllDay,
+      recurrenceEditMode,
+      ...(instanceDate !== undefined ? { instanceDate } : {}),
+    });
     await reloadOwn();
     return saved;
   };

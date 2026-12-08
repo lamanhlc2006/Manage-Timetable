@@ -21,6 +21,10 @@ export const colorSchema = z
 const isValidDateString = (v: string) => !isNaN(new Date(v).getTime());
 const dateString = z.string().trim().refine(isValidDateString, 'Ngày giờ không hợp lệ');
 
+/** Type `custom` must explicitly list at least one weekday instead of falling back to daily (REC-11). */
+export const hasDaysForCustomRecurrence = (rec: { type?: string; daysOfWeek?: number[] }) =>
+  rec.type !== 'custom' || (Array.isArray(rec.daysOfWeek) && rec.daysOfWeek.length > 0);
+
 /** A query param that may arrive once ("a,b") or repeated (?x=a&x=b) — never an object. */
 const listParam = z.union([z.string().max(500), z.array(z.string().max(100)).max(50)]);
 
@@ -262,6 +266,10 @@ const importEventSchema = z.object({
       endDate: dateString.nullable().optional(),
       count: z.number().int().min(1).max(1000).optional(),
       exceptions: z.array(dateString).max(1000).optional(),
+    })
+    .refine(hasDaysForCustomRecurrence, {
+      message: 'Lặp tùy chỉnh (custom) cần chọn ít nhất 1 ngày trong tuần',
+      path: ['daysOfWeek'],
     })
     .optional(),
 });

@@ -77,6 +77,10 @@ const ScheduleSchema = new Schema<ISchedule>(
       type: Schema.Types.ObjectId,
       ref: 'Schedule',
     },
+    // Exact original occurrence instant replaced by an exception child (REC-11)
+    originalStartTime: {
+      type: Date,
+    },
     isPublic: {
       type: Boolean,
       default: false,
@@ -123,6 +127,12 @@ const ScheduleSchema = new Schema<ISchedule>(
 ScheduleSchema.pre('validate', function (next) {
   if (!this.isAllDay && this.startTime && this.endTime && this.startTime >= this.endTime) {
     this.invalidate('endTime', 'End time must be after start time');
+  }
+  if (
+    this.recurrence?.type === 'custom' &&
+    (!Array.isArray(this.recurrence.daysOfWeek) || this.recurrence.daysOfWeek.length === 0)
+  ) {
+    this.invalidate('recurrence.daysOfWeek', 'Lặp tùy chỉnh (custom) cần chọn ít nhất 1 ngày trong tuần');
   }
   next();
 });

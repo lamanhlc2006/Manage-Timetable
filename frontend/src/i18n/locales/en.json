@@ -125,6 +125,7 @@
     "repeatUnitInterval": "Every {{count}} interval(s)",
     "recurrenceDaysOfWeekLabel": "Repeat on days",
     "selectDaysPlaceholder": "Select days of week",
+    "selectDaysRequired": "Please select at least one day of the week!",
     "dayMon": "Monday",
     "dayTue": "Tuesday",
     "dayWed": "Wednesday",

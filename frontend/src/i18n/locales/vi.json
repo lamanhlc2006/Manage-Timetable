@@ -125,6 +125,7 @@
     "repeatUnitInterval": "Mỗi {{count}} lần lặp",
     "recurrenceDaysOfWeekLabel": "Lặp vào các ngày",
     "selectDaysPlaceholder": "Chọn các ngày trong tuần",
+    "selectDaysRequired": "Vui lòng chọn ít nhất 1 ngày lặp trong tuần!",
     "dayMon": "Thứ 2",
     "dayTue": "Thứ 3",
     "dayWed": "Thứ 4",
